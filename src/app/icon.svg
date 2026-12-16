@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Winger Connect">
+  <defs>
+    <radialGradient id="g" cx="22%" cy="14%" r="90%">
+      <stop offset="0%" stop-color="#1d5744"/>
+      <stop offset="100%" stop-color="#0b241c"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#g)"/>
+  <path d="M14 20l8 26 7-18 7 18 8-26" fill="none" stroke="#ecd9a0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="48" cy="17" r="3" fill="#c9a227"/>
+</svg>

@@ -1,0 +1,19 @@
+Build Winger Connect using Winger_Connect_Architecture.md as the primary specification. Read the full document before writing code.
+
+SCOPE: Implement Version 01 (MVP) only. Build a real, responsive, database-backed marketplace with customer, Winger/seller, and admin roles. Include registration/login, seller application and admin approval, product and inventory management, search and product detail pages, cart/checkout, order lifecycle, the selected payment workflow when configured, basic delivery management, certificate review, notifications, basic reports, audit logging, access control, and tests as described in the architecture. Follow its user flows, ERD, API routes, permissions matrix, security controls, and acceptance criteria.
+
+DESIGN REFERENCE: source_reference/Winger Connect App Preview.html illustrates the visual direction only. It contains static demo content and browser-side interactions; it is not a backend or a complete app. Use its storefront layout, colour direction, product cards, categories, search, favourites and cart concepts where appropriate, but connect all real actions to the backend.
+
+ORIGINAL CONCEPT: source_reference/Winger connect app V01.pdf contains the original feature vision. Features designated Version 02 in the architecture (such as regional hubs, shared rides, complex loyalty, automated courier workflows, marketing automation and lending integrations) must not be implemented in V01 unless the owner explicitly approves a scope change.
+
+ENGINEERING RULES:
+- Use the recommended modular architecture or document a platform-compatible equivalent.
+- Build database migrations, seed only clearly labelled demo data, OpenAPI documentation, .env.example with placeholders, automated unit/integration/end-to-end tests, README, and deployment instructions.
+- Enforce server-side role and object-ownership permissions. Server-side code must calculate prices, validate inventory, reserve stock transactionally, and control order/payment states.
+- Verify provider webhooks and make payment updates idempotent. Never trust client totals or expose secrets in frontend code.
+- Keep seller ID documents and unapproved certificates private. Do not mark a seller/product/certificate as verified without a real recorded approval workflow.
+- Do not fake production integrations. Payment, SMS/email, maps, courier and lending providers marked OPEN remain unconfigured until approved credentials and partner arrangements are provided. If needed, use clearly labelled development adapters only.
+- Track every unresolved business or provider decision in OPEN_DECISIONS.md; do not invent policies or credentials.
+- Test the complete journey from customer checkout to seller fulfilment and visible order status before calling V01 complete.
+
+DELIVERABLES: working full-stack source code; migration files; test suite and results; API documentation; architecture diagram and ERD; environment example; README with local setup; deployment guide; list of OPEN decisions; and a concise report of what is implemented, what remains blocked, and how to verify the build.

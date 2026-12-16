@@ -1,0 +1,41 @@
+{
+  "name": "winger-connect",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Winger Connect V01 - a database-backed multi-vendor marketplace for Tanzanian artisans, gemstone and craft sellers.",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:reset": "tsx scripts/reset.ts",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:watch": "vitest",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "test:e2e": "tsx scripts/journey-check.ts",
+    "test:smoke": "tsx scripts/page-smoke.ts",
+    "test:journey": "tsx scripts/journey-check.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^5.0.5"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

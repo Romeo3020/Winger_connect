@@ -1,0 +1,28 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+
+# Local database, uploads and runtime artifacts
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets and local environment
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+tsconfig.tsbuildinfo
+next-env.d.ts
