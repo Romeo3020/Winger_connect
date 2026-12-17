@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/dash/LogoutButton";
 import { Badge } from "@/components/ui";
+import { DashNavLink } from "@/components/dash/DashNavLink";
 
 export interface NavItem {
   href: string;
@@ -37,7 +38,7 @@ export function DashShell({
           <span className="brand-mark" aria-hidden style={{ width: 30, height: 30, fontSize: "0.8rem" }}>
             W
           </span>
-          <span>
+          <span className="app-brand-text">
             Winger Connect
             <small style={{ display: "block", fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(247,242,231,0.45)" }}>
               {variant === "admin" ? "Admin workspace" : "Winger workspace"}
@@ -45,22 +46,22 @@ export function DashShell({
           </span>
         </Link>
         {groups.map((group, index) => (
-          <div key={group.label || index} className="stack" style={{ gap: "0.15rem" }}>
+          <div key={group.label || index} className="stack app-nav-group" style={{ gap: "0.15rem" }}>
             {group.label ? <span className="app-nav-label">{group.label}</span> : null}
             {group.items.map((item) => (
-              <Link key={item.href} href={item.href} className="app-nav-link">
+              <DashNavLink key={item.href} href={item.href}>
                 {item.icon}
                 <span>{item.label}</span>
                 {item.badge ? (
-                  <span style={{ marginLeft: "auto" }}>
+                  <span className="app-nav-badge">
                     <Badge tone="gold">{item.badge}</Badge>
                   </span>
                 ) : null}
-              </Link>
+              </DashNavLink>
             ))}
           </div>
         ))}
-        <div style={{ marginTop: "auto", paddingTop: "1rem" }}>
+        <div className="app-sidebar-foot">
           <Link href="/" className="app-nav-link">
             ← Storefront
           </Link>

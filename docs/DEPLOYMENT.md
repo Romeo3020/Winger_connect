@@ -136,3 +136,18 @@ listing of the private bucket.
 - [ ] Restore drill completed; backups monitored.
 - [ ] Error logging and uptime monitoring attached to `/` and the job endpoint.
 - [ ] Privacy notice, retention and refund policy approved (D-08, D-10).
+
+## Installing on phones
+
+Winger Connect is an installable web app. On Android, Chrome offers "Install app"
+(or "Add to Home screen") once the site is served over HTTPS; the footer also shows an
+Install app button when the browser allows it. The app then opens full screen from its
+own home-screen icon.
+
+- The manifest is generated from `src/app/manifest.ts`; icons live in `public/icons`.
+- `public/sw.js` is the service worker. It is registered in production builds only,
+  never caches `/api/` responses or uploaded files, and shows `/offline` when a page
+  cannot load. Bump `VERSION` in `sw.js` if you change its caching rules.
+- `/sw.js` is served with `Cache-Control: no-cache` (see `next.config.ts`) so updates
+  reach installed phones on the next visit.
+- iPhone users can add it from Safari's Share menu; Safari does not show an install prompt.

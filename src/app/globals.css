@@ -1716,3 +1716,214 @@ table.data tbody tr:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Installed app and phone layout ---------- */
+
+/* Keep content clear of the notch and gesture bar when installed (viewport-fit: cover). */
+.site-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  -webkit-tap-highlight-color: rgba(201, 162, 39, 0.18);
+}
+
+/* Bottom tab bar: phones only. */
+.tab-bar,
+.tab-bar-spacer {
+  display: none;
+}
+@media (max-width: 720px) {
+  .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background: rgba(247, 242, 231, 0.96);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(16, 36, 29, 0.12);
+    padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  }
+  .tab-bar-spacer {
+    display: block;
+    height: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+  .tab-bar-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    min-height: 48px;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--muted);
+    border-radius: var(--radius-sm);
+  }
+  .tab-bar-link.is-active {
+    color: var(--forest);
+  }
+  .tab-bar-link.is-active .tab-bar-icon {
+    background: rgba(18, 58, 46, 0.1);
+  }
+  .tab-bar-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 1.7rem;
+    border-radius: 999px;
+  }
+  .tab-bar-badge {
+    position: absolute;
+    top: -0.2rem;
+    right: 0.15rem;
+    min-width: 1.05rem;
+    height: 1.05rem;
+    padding-inline: 0.2rem;
+    border-radius: 999px;
+    background: var(--clay);
+    color: white;
+    font-size: 0.6rem;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+  /* The tab bar already has Bag; the header keeps brand and sign-in. */
+  .site-header .cart-link {
+    display: none;
+  }
+  .site-footer {
+    margin-top: 2.5rem;
+  }
+  /* Bigger touch targets for the main actions. */
+  .btn {
+    min-height: 44px;
+  }
+  .btn-sm {
+    min-height: 36px;
+  }
+}
+
+/* Product page: keep the trust checks as one swipeable row near the price on phones. */
+@media (max-width: 620px) {
+  .trust-strip {
+    display: flex;
+    gap: 0.6rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-top: 0.8rem;
+    padding-bottom: 0.25rem;
+    scrollbar-width: none;
+  }
+  .trust-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .trust-item {
+    flex: 0 0 72%;
+    scroll-snap-align: start;
+  }
+}
+
+/* Winger and admin workspaces: on phones the sidebar becomes a sticky top bar
+   with one row of scrolling tabs, so the work itself starts at the top of the screen. */
+.app-nav-badge {
+  margin-left: auto;
+}
+.app-sidebar-foot {
+  margin-top: auto;
+  padding-top: 1rem;
+}
+@media (max-width: 900px) {
+  .app-sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.75rem 0.5rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .app-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+  .app-brand {
+    flex: none;
+    border-bottom: 0;
+    margin: 0 0.25rem 0 0;
+    padding: 0.2rem 0.25rem 0.2rem 0;
+  }
+  .app-brand-text,
+  .app-nav-label {
+    display: none;
+  }
+  .app-nav-group {
+    display: contents;
+  }
+  .app-nav-link {
+    flex: none;
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.82rem;
+  }
+  .app-nav-badge {
+    margin-left: 0.15rem;
+  }
+  .app-sidebar-foot {
+    display: flex;
+    flex: none;
+    margin: 0;
+    padding: 0 0 0 0.25rem;
+    border-left: 1px solid rgba(247, 242, 231, 0.14);
+  }
+  .app-sidebar-foot .app-nav-link {
+    width: auto !important;
+  }
+  .app-main {
+    padding: 1.1rem 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .app-header {
+    margin-bottom: 1.1rem;
+  }
+}
+
+/* Offline fallback page. */
+.offline-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--parchment);
+}
+.offline-card {
+  max-width: 26rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+.offline-card h1 {
+  font-size: 1.8rem;
+  margin: 0.4rem 0 0;
+}
+
+/* When opened from the home screen, skip hover-only effects and the smooth scroll lag. */
+@media (display-mode: standalone) {
+  html {
+    scroll-behavior: auto;
+  }
+  body {
+    overscroll-behavior-y: none;
+  }
+}
