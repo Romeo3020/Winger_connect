@@ -120,6 +120,14 @@ async function main() {
     { session: "admin", path: "/admin/audit-logs", marker: "events" },
     { session: "admin", path: "/admin/settings", marker: "Platform settings" },
     { session: "admin", path: "/admin/security", marker: "Two-factor" },
+    // Installable app: manifest, service worker, offline page and phone navigation.
+    { session: "anon", path: "/manifest.webmanifest", marker: '"display":"standalone"' },
+    { session: "anon", path: "/sw.js", marker: "OFFLINE_URL" },
+    { session: "anon", path: "/offline", marker: "You are offline" },
+    { session: "anon", path: "/", marker: 'class="tab-bar"' },
+    { session: "anon", path: "/products/amn-tz-210-demo", marker: "Certificate status" },
+    { session: "customer", path: "/account/orders", marker: 'aria-current="page"' },
+    { session: "seller", path: "/seller/orders", marker: 'aria-current="page"' },
   ];
 
   let failures = 0;
