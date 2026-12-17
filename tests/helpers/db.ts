@@ -180,3 +180,11 @@ export function actorFor(db: Db, userId: string) {
 export function addStock(db: Db, productId: string, quantity: number): void {
   db.prepare("UPDATE products SET quantity = ? WHERE id = ?").run(quantity, productId);
 }
+
+/**
+ * An object key shaped like the ones saveObject returns for this user. Records
+ * may only reference files their own account uploaded.
+ */
+export function ownedKey(userId: string, scope: "PUBLIC" | "PRIVATE", ext = "png"): string {
+  return `${scope === "PUBLIC" ? "public" : "private"}/${userId}/${newId()}.${ext}`;
+}

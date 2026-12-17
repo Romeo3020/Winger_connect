@@ -68,14 +68,22 @@ export function checkout(actor: Actor, input: CheckoutInput, db: Db = getDb()): 
     .prepare("SELECT * FROM orders WHERE idempotency_key = ? AND customer_id = ?")
     .get(input.idempotencyKey, actor.id) as Record<string, unknown> | undefined;
   if (replay) {
+    // A retried checkout returns the same answer as the first call: the real
+    // stock-hold expiry and the real number of sellers in the order.
+    const hold = db
+      .prepare("SELECT MAX(expires_at) AS expires_at FROM stock_reservations WHERE order_id = ?")
+      .get(replay.id) as { expires_at: string | null };
+    const sellers = db
+      .prepare("SELECT COUNT(*) AS n FROM seller_orders WHERE order_id = ?")
+      .get(replay.id) as { n: number };
     return {
       orderId: String(replay.id),
       orderNumber: String(replay.order_number),
       status: replay.status as OrderStatus,
       amountDue: Number(replay.grand_total_minor),
       currency: String(replay.currency),
-      reservationExpiresAt: String(replay.created_at),
-      sellerCount: 1,
+      reservationExpiresAt: hold.expires_at ?? String(replay.created_at),
+      sellerCount: sellers.n,
     };
   }
 

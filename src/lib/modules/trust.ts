@@ -1,4 +1,5 @@
 import { getDb, newId, nowIso, type Db } from "@/lib/db";
+import { assertOwnedObjectKey } from "@/lib/providers/storage";
 import { errors } from "@/lib/errors";
 import type { Actor } from "@/lib/auth/session";
 import { hasRole } from "@/lib/auth/guards";
@@ -95,6 +96,7 @@ export async function createCertificate(
   if (!input.certificateNo.trim() || !input.issuer.trim()) {
     throw errors.validation("Enter the certificate number and issuer.");
   }
+  assertOwnedObjectKey(input.objectKey, actor.id, "PRIVATE");
   const duplicate = db
     .prepare("SELECT 1 FROM authenticity_certificates WHERE product_id = ? AND certificate_no = ?")
     .get(input.productId, input.certificateNo.trim());

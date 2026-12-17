@@ -21,10 +21,25 @@ export interface ApiResult {
 
 type Handler<P> = (ctx: ApiContext<P>) => Promise<ApiResult> | ApiResult;
 
-export function clientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim();
-  return req.headers.get("x-real-ip") ?? "local";
+/**
+ * The client's IP, used for rate limits and the audit log. The first
+ * X-Forwarded-For entry is written by the client and can be forged, so it is
+ * never trusted. Prefer the header named in CLIENT_IP_HEADER, then the last
+ * X-Forwarded-For entry (added by the nearest proxy), then x-real-ip.
+ */
+export function clientIp(req: Pick<NextRequest, "headers">): string {
+  const configured = getConfig().CLIENT_IP_HEADER;
+  if (configured) {
+    const value = req.headers.get(configured)?.split(",").pop()?.trim();
+    if (value) return value;
+  }
+  const forwarded = req.headers
+    .get("x-forwarded-for")
+    ?.split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (forwarded && forwarded.length > 0) return forwarded[forwarded.length - 1]!;
+  return req.headers.get("x-real-ip")?.trim() || "local";
 }
 
 export async function getActor(): Promise<Actor | null> {

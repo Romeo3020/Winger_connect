@@ -85,6 +85,25 @@ export async function saveObject(input: {
   };
 }
 
+const OBJECT_KEY_PATTERN =
+  /^(public|private)\/([0-9a-f-]{36})\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/;
+
+/**
+ * An object key may only be attached to a record by the account that uploaded
+ * it. Keys are built as `<scope>/<owner user id>/<uuid>.<ext>` by saveObject,
+ * so the owner segment must match the acting user and the scope must match.
+ */
+export function assertOwnedObjectKey(objectKey: string, ownerId: string, scope: StorageScope): void {
+  const match = OBJECT_KEY_PATTERN.exec(objectKey);
+  const expectedFolder = scope === "PUBLIC" ? "public" : "private";
+  if (!match || match[1] !== expectedFolder || match[2] !== ownerId) {
+    throw errors.fileRejected("Upload the file again from this account, then attach it.");
+  }
+  if (scope === "PUBLIC" && match[3] === "pdf") {
+    throw errors.fileRejected("Product images must be JPG, PNG or WebP.");
+  }
+}
+
 export async function readObject(objectKey: string): Promise<Buffer> {
   try {
     return await fs.readFile(absoluteKey(objectKey));
