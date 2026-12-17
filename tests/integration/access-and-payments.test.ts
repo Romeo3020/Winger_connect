@@ -16,6 +16,7 @@ import {
   createSeller,
   createUser,
   freshDb,
+  ownedKey,
 } from "../helpers/db";
 
 const WEBHOOK_SECRET = "test-webhook-secret";
@@ -57,7 +58,7 @@ describe("seller publishing permissions", () => {
           quantity: 2,
           region: "Arusha",
           district: "Arusha City",
-          images: [{ objectKey: "public/test/x.png" }],
+          images: [{ objectKey: ownedKey(pending.userId, "PUBLIC") }],
         },
         db,
       ),
@@ -77,7 +78,7 @@ describe("seller publishing permissions", () => {
         quantity: 0,
         region: "Arusha",
         district: "Arusha City",
-        images: [{ objectKey: "public/test/draft.png" }],
+        images: [{ objectKey: ownedKey(seller.userId, "PUBLIC") }],
       },
       db,
     );
@@ -104,14 +105,14 @@ describe("seller publishing permissions", () => {
         documents: [
           {
             documentType: "NATIONAL_ID",
-            objectKey: "private/test/id.png",
+            objectKey: ownedKey(applicant.id, "PRIVATE"),
             originalName: "id.png",
             mimeType: "image/png",
             sizeBytes: 100,
           },
           {
             documentType: "SHOP_PHOTO",
-            objectKey: "private/test/shop.png",
+            objectKey: ownedKey(applicant.id, "PRIVATE"),
             originalName: "shop.png",
             mimeType: "image/png",
             sizeBytes: 100,
@@ -167,7 +168,7 @@ describe("certificate workflow", () => {
         productId: product.id,
         certificateNo: "CERT-1",
         issuer: "Test Lab",
-        objectKey: "private/test/cert.png",
+        objectKey: ownedKey(seller.userId, "PRIVATE"),
       },
       db,
     );
@@ -183,7 +184,7 @@ describe("certificate workflow", () => {
     const product = fixtureProduct(db, { wingerId: seller.wingerId, categoryId });
     const created = await createCertificate(
       actorFor(db, seller.userId),
-      { productId: product.id, certificateNo: "CERT-2", issuer: "Test Lab", objectKey: "private/test/cert2.png" },
+      { productId: product.id, certificateNo: "CERT-2", issuer: "Test Lab", objectKey: ownedKey(seller.userId, "PRIVATE") },
       db,
     );
     await decideCertificate(

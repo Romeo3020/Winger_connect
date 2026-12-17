@@ -19,14 +19,15 @@ Copy `.env.example` to the platform's secret store. Required for production:
 
 | Variable | Notes |
 |---|---|
-| `NODE_ENV=production` | Rejects a placeholder `SESSION_SECRET` at startup |
+| `NODE_ENV=production` | Rejects a placeholder `SESSION_SECRET` or `JOBS_SECRET` at startup |
 | `SESSION_SECRET` | 32+ random bytes; rotating it invalidates sessions and signed file links |
 | `DATABASE_PATH` | Absolute path on a persistent volume |
 | `SITE_URL` | Public origin, used in docs and metadata |
-| `JOBS_SECRET` | Random value; sent as `x-jobs-secret` by the scheduler |
+| `JOBS_SECRET` | 32+ random characters; sent as `x-jobs-secret` by the scheduler. The development default is refused in production |
+| `CLIENT_IP_HEADER` | Header your proxy sets to the real client IP (e.g. `x-real-ip`, `cf-connecting-ip`). Empty = last `X-Forwarded-For` entry. Rate limits depend on this |
 | `PAYMENT_PROVIDER`, `PAYMENT_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_CHECKOUT_BASE_URL` | Only when D-03 is approved. Unset = checkout stays unconfigured and honest |
 | `NOTIFICATION_PROVIDER`, `NOTIFICATION_FROM_EMAIL` | Only when D-11 is approved |
-| `DEMO_DATA_ENABLED=false` | Must be false for real users |
+| `DEMO_DATA_ENABLED=false` | Must be false for real users. When unset it is off in production and on elsewhere |
 | `DEV_PAYMENT_SIMULATION=false` | The simulator is refused entirely in production |
 
 `SEED_*` variables are development-only; never set them in production.

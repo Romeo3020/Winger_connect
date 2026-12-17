@@ -1,4 +1,5 @@
 import { getDb, newId, nowIso, type Db } from "@/lib/db";
+import { assertOwnedObjectKey } from "@/lib/providers/storage";
 import { errors } from "@/lib/errors";
 import type { Actor } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
@@ -456,6 +457,7 @@ export function createProduct(
     );
   }
   validateProductInput(input);
+  for (const image of input.images ?? []) assertOwnedObjectKey(image.objectKey, actor.id, "PUBLIC");
   const category = db.prepare("SELECT id FROM categories WHERE id = ? AND is_active = 1").get(input.categoryId);
   if (!category) throw errors.validation("Choose a valid category.", { categoryId: "Unknown category" });
   const skuTaken = db.prepare("SELECT 1 FROM products WHERE winger_id = ? AND sku = ?").get(seller.id, input.sku.trim());
@@ -528,6 +530,17 @@ export function updateProduct(
     images: input.images,
   };
   validateProductInput(merged);
+  if (input.images) {
+    // Images already on this listing may stay; any new key must be the seller's own upload.
+    const existing = new Set(
+      (db.prepare("SELECT object_key FROM product_images WHERE product_id = ?").all(productId) as { object_key: string }[]).map(
+        (row) => row.object_key,
+      ),
+    );
+    for (const image of input.images) {
+      if (!existing.has(image.objectKey)) assertOwnedObjectKey(image.objectKey, actor.id, "PUBLIC");
+    }
+  }
 
   const timestamp = nowIso();
   db.transaction(() => {

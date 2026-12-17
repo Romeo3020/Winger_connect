@@ -1,4 +1,5 @@
 import { addDays, getDb, newId, nowIso, type Db } from "@/lib/db";
+import { assertOwnedObjectKey } from "@/lib/providers/storage";
 import { errors } from "@/lib/errors";
 import type { Actor } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
@@ -222,6 +223,7 @@ export async function submitApplication(
   if (existing?.verification.status === "PENDING") {
     throw errors.conflict("Your application is already with the review team.");
   }
+  for (const doc of input.documents) assertOwnedObjectKey(doc.objectKey, actor.id, "PRIVATE");
   const supplied = new Set(input.documents.map((d) => d.documentType));
   const missing = REQUIRED_DOCUMENTS.filter((doc) => !supplied.has(doc));
   if (missing.length > 0) {

@@ -118,8 +118,13 @@ class HmacPaymentProvider implements PaymentProvider {
 
 export function getPaymentProvider(providerName?: string): PaymentProvider {
   const config = getConfig();
-  const name = (providerName ?? config.PAYMENT_PROVIDER).trim();
+  const name = config.PAYMENT_PROVIDER.trim();
   if (!name || name === "UNCONFIGURED") return unconfigured;
+  // Only the one configured provider is accepted. A different name in the
+  // webhook address must not reach an adapter that shares this secret.
+  if (providerName !== undefined && providerName.trim().toUpperCase() !== name.toUpperCase()) {
+    return unconfigured;
+  }
   if (!config.PAYMENT_API_KEY || !config.PAYMENT_WEBHOOK_SECRET) return unconfigured;
   const checkoutBase = process.env.PAYMENT_CHECKOUT_BASE_URL ?? null;
   return new HmacPaymentProvider(name, config.PAYMENT_API_KEY, config.PAYMENT_WEBHOOK_SECRET, checkoutBase);

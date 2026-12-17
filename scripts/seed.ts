@@ -284,6 +284,7 @@ async function main() {
   ];
 
   const sellerIds: Record<string, string> = {};
+  const sellerUserIds: Record<string, string> = {};
 
   for (const seller of sellers) {
     const userId = upsertUser({
@@ -317,6 +318,7 @@ async function main() {
       );
     }
     sellerIds[seller.key] = wingerId;
+    sellerUserIds[seller.key] = userId;
 
     const caseExists = db
       .prepare("SELECT id FROM verification_cases WHERE winger_id = ? AND decision_reason LIKE 'SEEDED DEMO DATA%'")
@@ -383,7 +385,7 @@ async function main() {
             originalName: `${product.sku}-${variant}.png`,
             declaredMime: "image/png",
             data: buffer,
-            ownerSegment: wingerId,
+            ownerSegment: userId,
           });
           db.prepare(
             `INSERT INTO product_images (id, product_id, object_key, alt_text, sort_order, is_primary)
@@ -420,7 +422,7 @@ async function main() {
       originalName: "demo-tanzanite-certificate.png",
       declaredMime: "image/png",
       data: certBuffer,
-      ownerSegment: sellerIds.amina!,
+      ownerSegment: sellerUserIds.amina!,
     });
     db.prepare(
       `INSERT INTO authenticity_certificates (id, product_id, object_key, certificate_no, issuer, issued_at, status, created_at)
@@ -512,7 +514,7 @@ async function main() {
           originalName: `${documentType.toLowerCase()}-placeholder.png`,
           declaredMime: "image/png",
           data: docBuffer,
-          ownerSegment: wingerId,
+          ownerSegment: userId,
         });
         db.prepare(
           `INSERT INTO verification_documents (id, case_id, document_type, object_key, original_name, mime_type, size_bytes, status, created_at)

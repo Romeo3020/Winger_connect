@@ -35,14 +35,27 @@ const rawSchema = z.object({
   SEED_ADMIN_EMAIL: z.string().default("admin@wingerconnect.demo"),
   SEED_ADMIN_PASSWORD: z.string().default("DevAdmin!2026"),
   SEED_SELLER_PASSWORD: z.string().default("DevSeller!2026"),
-  /** Only true in the seeded development database. */
-  DEMO_DATA_ENABLED: z
+  /**
+   * Only true in the seeded development database. When unset it is on outside
+   * production and off in production, so a live site never shows demo data or
+   * development OTP codes by accident.
+   */
+  DEMO_DATA_ENABLED: z.enum(["true", "false"]).optional(),
+  /**
+   * Header that carries the real client IP, set by the proxy in front of the
+   * app (for example "x-real-ip" or "cf-connecting-ip"). When empty, the last
+   * X-Forwarded-For entry is used, because that one is added by the nearest
+   * proxy and cannot be forged by the client.
+   */
+  CLIENT_IP_HEADER: z
     .string()
-    .default("true")
-    .transform((v) => v === "true"),
+    .default("")
+    .transform((v) => v.trim().toLowerCase()),
 });
 
-export type AppConfig = z.infer<typeof rawSchema>;
+export type AppConfig = Omit<z.infer<typeof rawSchema>, "DEMO_DATA_ENABLED"> & {
+  DEMO_DATA_ENABLED: boolean;
+};
 
 let cached: AppConfig | null = null;
 
@@ -56,11 +69,20 @@ export function getConfig(): AppConfig {
         .join("; ")}`,
     );
   }
-  const config = parsed.data;
-  if (config.NODE_ENV === "production" && isPlaceholderSecret(config.SESSION_SECRET)) {
-    throw new Error(
-      "SESSION_SECRET must be set to a strong random value in production.",
-    );
+  const config: AppConfig = {
+    ...parsed.data,
+    DEMO_DATA_ENABLED:
+      parsed.data.DEMO_DATA_ENABLED === undefined
+        ? parsed.data.NODE_ENV !== "production"
+        : parsed.data.DEMO_DATA_ENABLED === "true",
+  };
+  if (config.NODE_ENV === "production") {
+    if (isPlaceholderSecret(config.SESSION_SECRET)) {
+      throw new Error("SESSION_SECRET must be set to a strong random value in production.");
+    }
+    if (isPlaceholderSecret(config.JOBS_SECRET) || config.JOBS_SECRET.startsWith("dev-")) {
+      throw new Error("JOBS_SECRET must be set to a strong random value in production.");
+    }
   }
   cached = config;
   return config;

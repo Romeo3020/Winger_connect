@@ -4,7 +4,6 @@ import { requireActor } from "@/lib/auth/guards";
 import { errors, isAppError } from "@/lib/errors";
 import { saveObject, readObject, verifyObjectToken, publicUrl } from "@/lib/providers/storage";
 import { getSellerByUserId, isSellerApproved } from "@/lib/modules/sellers";
-import { hasRole } from "@/lib/auth/guards";
 import { checkRateLimit, rateLimitKey } from "@/lib/rate-limit";
 import { resolveSession } from "@/lib/auth/session";
 
@@ -23,12 +22,11 @@ export const POST = withApi(async ({ req, actor }) => {
     if (!seller || !isSellerApproved(seller)) {
       throw errors.forbidden("Only approved Wingers can upload public product images.");
     }
-  } else {
-    const seller = getSellerByUserId(resolved.id);
-    if (!seller && !hasRole(resolved, "ADMIN", "SUPPORT")) {
-      throw errors.forbidden("Start a Winger application before uploading private documents.");
-    }
   }
+  // PRIVATE uploads are open to any signed-in account: a new Winger has to upload
+  // their ID and shop photo before the application (and its profile) exists.
+  // Private files are readable only by their uploader and staff, and a key can
+  // only be attached by the account that uploaded it (assertOwnedObjectKey).
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const stored = await saveObject({

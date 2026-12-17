@@ -6,7 +6,7 @@ import { hasRole } from "@/lib/auth/guards";
 import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
 import { getPaymentProvider, paymentProviderStatus } from "@/lib/providers/payment";
-import { settleOrderAsPaid } from "@/lib/modules/orders";
+import { expireOrder, settleOrderAsPaid } from "@/lib/modules/orders";
 
 export interface PaymentView {
   id: string;
@@ -130,10 +130,73 @@ export interface WebhookResult {
   paymentStatus?: string;
 }
 
+function recordPaymentEvent(
+  db: Db,
+  input: { paymentId: string; provider: string; eventId: string; eventType: string; summary: Record<string, unknown> },
+): void {
+  db.prepare(
+    `INSERT INTO payment_events (id, payment_id, provider, provider_event_id, event_type, signature_valid, source, payload_summary, processed_at, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, 'WEBHOOK', ?, ?, ?)`,
+  ).run(
+    newId(),
+    input.paymentId,
+    input.provider,
+    input.eventId,
+    input.eventType,
+    JSON.stringify(input.summary),
+    nowIso(),
+    nowIso(),
+  );
+}
+
+/**
+ * Money arrived for an order that can no longer be fulfilled (its stock hold
+ * expired or it was cancelled). The payment is kept as received, flagged
+ * REFUND_PENDING on both the payment and the order, and raised to staff. The
+ * provider gets a success response so it stops retrying.
+ */
+function flagLatePayment(db: Db, payment: Record<string, unknown>, reason: string): void {
+  const orderId = String(payment.order_id);
+  const timestamp = nowIso();
+  db.transaction(() => {
+    db.prepare(
+      "UPDATE payments SET status = 'REFUND_PENDING', failure_reason = ?, updated_at = ? WHERE id = ?",
+    ).run(reason, timestamp, String(payment.id));
+    db.prepare("UPDATE orders SET payment_status = 'REFUND_PENDING', updated_at = ? WHERE id = ?").run(
+      timestamp,
+      orderId,
+    );
+  })();
+  logAudit(
+    {
+      action: "payment.late_refund_required",
+      entityType: "order",
+      entityId: orderId,
+      metadata: { paymentId: String(payment.id), amountMinor: Number(payment.amount_minor), reason },
+    },
+    db,
+  );
+  const order = db.prepare("SELECT customer_id, order_number FROM orders WHERE id = ?").get(orderId) as
+    | { customer_id: string; order_number: string }
+    | undefined;
+  if (order) {
+    void notifySafely(
+      {
+        userId: order.customer_id,
+        channel: "IN_APP",
+        templateKey: "payment.late_refund_required",
+        subject: "Your payment arrived after the order closed",
+        body: `We received your payment for order ${order.order_number} after the order had closed. Our team will refund it or contact you to complete the order.`,
+      },
+      db,
+    );
+  }
+}
+
 /**
  * Verify signature, reject replays by unique provider event id, validate the
- * amount against our own record, then transition state. A browser redirect can
- * never call this path.
+ * amount and currency against our own record, then transition state. A browser
+ * redirect can never call this path.
  */
 export function handlePaymentWebhook(
   providerName: string,
@@ -151,63 +214,65 @@ export function handlePaymentWebhook(
   if (duplicate) return { received: true, duplicate: true };
 
   const payment = db
-    .prepare("SELECT * FROM payments WHERE provider_reference = ?")
-    .get(event.providerReference) as Record<string, unknown> | undefined;
+    .prepare("SELECT * FROM payments WHERE provider_reference = ? AND provider = ?")
+    .get(event.providerReference, provider.name) as Record<string, unknown> | undefined;
   if (!payment) {
-    // Record the event anyway (signature valid) but never mutate an unknown payment.
-    db.prepare(
-      `INSERT INTO payment_events (id, payment_id, provider, provider_event_id, event_type, signature_valid, source, payload_summary, processed_at, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, 'WEBHOOK', ?, ?, ?)`,
-    ).run(
-      newId(),
-      // payment_id is required by the schema; fall back to a sentinel so the
-      // unmatched event is still recorded for investigation.
-      (db.prepare("SELECT id FROM payments LIMIT 1").get() as { id: string } | undefined)?.id ??
-        "unmatched-payment",
-      providerName,
-      event.eventId,
-      event.eventType,
-      JSON.stringify({ unmatchedReference: event.providerReference }),
-      nowIso(),
-      nowIso(),
+    // A signed event we cannot match is kept in the audit log for investigation.
+    // It is never attached to an unrelated payment and never changes state.
+    logAudit(
+      {
+        action: "payment.webhook.unmatched",
+        entityType: "payment",
+        metadata: {
+          provider: provider.name,
+          eventId: event.eventId,
+          eventType: event.eventType,
+          reference: event.providerReference,
+        },
+      },
+      db,
     );
     throw errors.notFound("No payment matches that provider reference.");
   }
 
+  const reject = (message: string, summary: Record<string, unknown>): never => {
+    recordPaymentEvent(db, {
+      paymentId: String(payment.id),
+      provider: provider.name,
+      eventId: event.eventId,
+      eventType: event.eventType,
+      summary: { rejected: message, ...summary },
+    });
+    throw errors.validation(message);
+  };
+
+  if (event.eventType === "payment.succeeded" && (event.amountMinor === null || !event.currency)) {
+    reject("A successful payment webhook must state the amount and currency.", {
+      received: { amount: event.amountMinor, currency: event.currency },
+    });
+  }
   if (event.amountMinor !== null && event.amountMinor !== Number(payment.amount_minor)) {
-    db.prepare(
-      `INSERT INTO payment_events (id, payment_id, provider, provider_event_id, event_type, signature_valid, source, payload_summary, processed_at, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, 'WEBHOOK', ?, ?, ?)`,
-    ).run(
-      newId(),
-      String(payment.id),
-      providerName,
-      event.eventId,
-      event.eventType,
-      JSON.stringify({ rejected: "amount mismatch", expected: payment.amount_minor, received: event.amountMinor }),
-      nowIso(),
-      nowIso(),
-    );
-    throw errors.validation("Webhook amount does not match the recorded payment amount.");
+    reject("Webhook amount does not match the recorded payment amount.", {
+      expected: payment.amount_minor,
+      received: event.amountMinor,
+    });
   }
   if (event.currency && event.currency !== String(payment.currency)) {
-    throw errors.validation("Webhook currency does not match the recorded payment currency.");
+    reject("Webhook currency does not match the recorded payment currency.", {
+      expected: payment.currency,
+      received: event.currency,
+    });
   }
 
+  const orderId = String(payment.order_id);
   db.transaction(() => {
-    db.prepare(
-      `INSERT INTO payment_events (id, payment_id, provider, provider_event_id, event_type, signature_valid, source, payload_summary, processed_at, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, 'WEBHOOK', ?, ?, ?)`,
-    ).run(
-      newId(),
-      String(payment.id),
-      providerName,
-      event.eventId,
-      event.eventType,
-      JSON.stringify({ amount: event.amountMinor, currency: event.currency }),
-      nowIso(),
-      nowIso(),
-    );
+    recordPaymentEvent(db, {
+      paymentId: String(payment.id),
+      provider: provider.name,
+      eventId: event.eventId,
+      eventType: event.eventType,
+      summary: { amount: event.amountMinor, currency: event.currency },
+    });
 
     if (event.eventType === "payment.succeeded") {
       db.prepare(
@@ -217,24 +282,53 @@ export function handlePaymentWebhook(
       db.prepare(
         "UPDATE payments SET status = 'FAILED', failure_reason = ?, updated_at = ? WHERE id = ?",
       ).run("Provider reported failure", nowIso(), String(payment.id));
-      db.prepare("UPDATE orders SET payment_status = 'FAILED', updated_at = ? WHERE id = ?").run(
-        nowIso(),
-        String(payment.order_id),
-      );
+      db.prepare(
+        "UPDATE orders SET payment_status = 'FAILED', updated_at = ? WHERE id = ? AND status = 'PENDING_PAYMENT'",
+      ).run(nowIso(), orderId);
     } else {
       db.prepare("UPDATE payments SET status = 'CANCELLED', updated_at = ? WHERE id = ?").run(
         nowIso(),
         String(payment.id),
       );
-      db.prepare("UPDATE orders SET payment_status = 'CANCELLED', updated_at = ? WHERE id = ?").run(
-        nowIso(),
-        String(payment.order_id),
-      );
+      db.prepare(
+        "UPDATE orders SET payment_status = 'CANCELLED', updated_at = ? WHERE id = ? AND status = 'PENDING_PAYMENT'",
+      ).run(nowIso(), orderId);
     }
   })();
 
+  let paymentStatus: string =
+    event.eventType === "payment.succeeded"
+      ? "SUCCEEDED"
+      : event.eventType === "payment.failed"
+        ? "FAILED"
+        : "CANCELLED";
+
   if (event.eventType === "payment.succeeded") {
-    settleOrderAsPaid(String(payment.order_id), db);
+    const order = db.prepare("SELECT status FROM orders WHERE id = ?").get(orderId) as { status: string } | undefined;
+    if (order?.status === "PENDING_PAYMENT") {
+      try {
+        settleOrderAsPaid(orderId, db);
+      } catch (error) {
+        // The stock hold ran out before the money arrived: close the order,
+        // release anything still held, and flag the money for refund.
+        expireOrder(orderId, db, "Payment arrived after the stock hold expired");
+        flagLatePayment(db, payment, error instanceof Error ? error.message : "Settlement failed");
+        paymentStatus = "REFUND_PENDING";
+      }
+    } else if (order) {
+      const closed = ["EXPIRED", "CANCELLED", "REFUNDED"].includes(order.status);
+      const paidElsewhere = db
+        .prepare("SELECT 1 FROM payments WHERE order_id = ? AND id <> ? AND status = 'SUCCEEDED'")
+        .get(orderId, String(payment.id));
+      if (closed || paidElsewhere) {
+        flagLatePayment(
+          db,
+          payment,
+          closed ? `Payment arrived for an order in status ${order.status}` : "Order was already paid by another payment",
+        );
+        paymentStatus = "REFUND_PENDING";
+      }
+    }
   }
 
   logAudit(
@@ -242,17 +336,12 @@ export function handlePaymentWebhook(
       action: `payment.webhook.${event.eventType}`,
       entityType: "payment",
       entityId: String(payment.id),
-      metadata: { provider: providerName, eventId: event.eventId },
+      metadata: { provider: provider.name, eventId: event.eventId },
     },
     db,
   );
 
-  return {
-    received: true,
-    duplicate: false,
-    orderId: String(payment.order_id),
-    paymentStatus: event.eventType === "payment.succeeded" ? "SUCCEEDED" : "FAILED",
-  };
+  return { received: true, duplicate: false, orderId, paymentStatus };
 }
 
 /**

@@ -6,6 +6,8 @@
  * customer cart and checkout -> sandbox payment -> seller acceptance -> delivery
  * -> review. It prints each step and fails loudly on the first mismatch.
  */
+import { demoImage } from "./lib/png";
+
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const stamp = Date.now().toString(36);
 
@@ -29,6 +31,22 @@ function storeCookies(name: string, response: Response) {
     map.set(key!, rest.join("="));
   }
   jars.set(name, [...map.entries()].map(([k, v]) => `${k}=${v}`).join("; "));
+}
+
+/** Uploads a real PNG through the files API and returns the stored key. */
+async function upload(session: string, scope: "PUBLIC" | "PRIVATE", name: string, seed: number): Promise<string> {
+  const form = new FormData();
+  const png = demoImage({ width: 64, height: 64, from: "#2f5d50", to: "#c9a227", seed });
+  form.set("file", new Blob([new Uint8Array(png)], { type: "image/png" }), name);
+  form.set("scope", scope);
+  const response = await fetch(`${BASE}/api/v1/files`, {
+    method: "POST",
+    headers: { cookie: cookieFor(session), origin: BASE },
+    body: form,
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`POST /api/v1/files (${scope}) -> ${response.status}: ${text.slice(0, 400)}`);
+  return (JSON.parse(text) as { objectKey: string }).objectKey;
 }
 
 async function call<T>(
@@ -116,6 +134,15 @@ async function main() {
   });
   step("seller account registered");
 
+  // A brand-new account must be able to upload its ID and shop photo before the
+  // application exists.
+  const documentKeys = await Promise.all(
+    ["NATIONAL_ID", "SHOP_PHOTO"].map((documentType, index) =>
+      upload("seller", "PRIVATE", `${documentType.toLowerCase()}.png`, index + 1),
+    ),
+  );
+  step("seller uploaded private application documents");
+
   await call("seller", "/api/v1/seller/applications", {
     body: {
       shopName: `Journey Shop ${stamp}`,
@@ -125,7 +152,7 @@ async function main() {
       district: "Arusha City",
       documents: ["NATIONAL_ID", "SHOP_PHOTO"].map((documentType, index) => ({
         documentType,
-        objectKey: `private/test/${documentType.toLowerCase()}-${index}-${stamp}.png`,
+        objectKey: documentKeys[index]!,
         originalName: `${documentType.toLowerCase()}.png`,
         mimeType: "image/png",
         sizeBytes: 1024,
@@ -168,6 +195,9 @@ async function main() {
   const categories = await call<{ categories: { id: string; slug: string }[] }>("anon", "/api/v1/categories");
   const categoryId = categories.categories[0]!.id;
 
+  const imageKey = await upload(sellerSessionName(), "PUBLIC", "journey.png", 7);
+  step("approved seller uploaded a product image");
+
   const created = await call<{ product: { id: string; slug: string } }>(sellerSessionName(), "/api/v1/seller/products", {
     body: {
       title: `Journey listing ${stamp}`,
@@ -179,7 +209,7 @@ async function main() {
       quantity: 2,
       region: "Arusha",
       district: "Arusha City",
-      images: [{ objectKey: `public/test/journey-${stamp}.png`, altText: "Journey listing" }],
+      images: [{ objectKey: imageKey, altText: "Journey listing" }],
     },
   });
   step("draft listing created");
