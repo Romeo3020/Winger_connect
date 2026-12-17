@@ -7,6 +7,17 @@ import { notifySafely } from "@/lib/providers/notifications";
 import { getBooleanSetting, getNumberSetting } from "@/lib/settings";
 import { percentOf } from "@/lib/money";
 import { getAddressForUser } from "@/lib/modules/identity";
+import {
+  HANDOVER_REQUIRED_MESSAGE,
+  createHoldsForOrder,
+  getHoldBySellerOrder,
+  handoverRequired,
+  holdViewForSellerOrder,
+  refundUnhandedHoldsTx,
+  releaseHandedOverHolds,
+  startCheckingWindow,
+  type HoldView,
+} from "@/lib/modules/escrow";
 import { getSellerByUserId } from "@/lib/modules/sellers";
 
 export type OrderStatus =
@@ -404,6 +415,8 @@ export function settleOrderAsPaid(orderId: string, db: Db = getDb()): void {
     db.prepare(
       "UPDATE orders SET status = 'PAID', payment_status = 'PAID', paid_at = ?, updated_at = ? WHERE id = ?",
     ).run(timestamp, timestamp, orderId);
+    // The money is held per Winger until the buyer has the items.
+    createHoldsForOrder(orderId, db);
   })();
 
   logAudit(
@@ -453,6 +466,8 @@ export interface SellerOrderView {
     trackingRef: string | null;
     events: { status: string; note: string | null; source: string; occurredAt: string }[];
   } | null;
+  hold: HoldView | null;
+  handoverRequired: boolean;
 }
 
 export interface OrderView {
@@ -575,6 +590,8 @@ export function getOrderForActor(actor: Actor, orderId: string, db: Db = getDb()
             })),
           }
         : null,
+      hold: holdViewForSellerOrder(String(so.id), String(so.status), { isCustomer }, db),
+      handoverRequired: handoverRequired(String(so.id), db),
     };
   });
 
@@ -672,6 +689,8 @@ export function cancelOrder(actor: Actor, input: { orderId: string; reason: stri
     db.prepare(
       "UPDATE seller_orders SET status = 'CANCELLED', updated_at = ? WHERE order_id = ? AND status IN ('AWAITING_SELLER_ACCEPTANCE','ACCEPTED','READY')",
     ).run(timestamp, input.orderId);
+    // Held money for items not yet handed over goes back to the buyer.
+    refundUnhandedHoldsTx(db, input.orderId, `Order cancelled: ${input.reason.trim()}`);
   })();
 
   logAudit(
@@ -728,23 +747,38 @@ export async function updateSellerOrderStatus(
       `Cannot move this order from ${String(row.status)} to ${input.status}.`,
     );
   }
-  if (String(row.order_status) !== "PAID" && String(row.order_status) !== "PROCESSING") {
+  // SHIPPED is included: a collection order that is READY rolls up to SHIPPED,
+  // and it still has to be collected or cancelled from there.
+  if (!["PAID", "PROCESSING", "SHIPPED"].includes(String(row.order_status))) {
     throw errors.invalidState("This order is not paid yet, so fulfilment cannot start.");
   }
 
-  const timestamp = nowIso();
-  db.prepare("UPDATE seller_orders SET status = ?, updated_at = ?, accepted_at = COALESCE(accepted_at, ?) WHERE id = ?").run(
-    input.status,
-    timestamp,
-    input.status === "ACCEPTED" ? timestamp : null,
-    input.sellerOrderId,
-  );
-  if (input.status === "REJECTED" || input.status === "CANCELLED") {
-    db.prepare(
-      "UPDATE orders SET status = 'CANCELLED', payment_status = CASE WHEN payment_status = 'PAID' THEN 'REFUND_PENDING' ELSE payment_status END, updated_at = ? WHERE id = ?",
-    ).run(timestamp, String(row.order_id));
-    releaseReservations(String(row.order_id), db);
+  // Marking items collected needs the buyer's handover code while money is held.
+  if (input.status === "FULFILLED" && handoverRequired(input.sellerOrderId, db) && !isAdmin) {
+    throw errors.invalidState(HANDOVER_REQUIRED_MESSAGE);
   }
+
+  const timestamp = nowIso();
+  db.transaction(() => {
+    db.prepare("UPDATE seller_orders SET status = ?, updated_at = ?, accepted_at = COALESCE(accepted_at, ?) WHERE id = ?").run(
+      input.status,
+      timestamp,
+      input.status === "ACCEPTED" ? timestamp : null,
+      input.sellerOrderId,
+    );
+    if (input.status === "FULFILLED") {
+      const hold = getHoldBySellerOrder(input.sellerOrderId, db);
+      if (hold && hold.status === "HELD" && !hold.handed_over_at) startCheckingWindow(db, hold, "ADMIN");
+    }
+    if (input.status === "REJECTED" || input.status === "CANCELLED") {
+      const reason = `${String(row.shop_name)} ${input.status === "REJECTED" ? "rejected" : "cancelled"} the order`;
+      db.prepare(
+        "UPDATE orders SET status = 'CANCELLED', payment_status = CASE WHEN payment_status = 'PAID' THEN 'REFUND_PENDING' ELSE payment_status END, cancelled_at = COALESCE(cancelled_at, ?), cancellation_reason = COALESCE(cancellation_reason, ?), updated_at = ? WHERE id = ?",
+      ).run(timestamp, reason, timestamp, String(row.order_id));
+      releaseReservations(String(row.order_id), db);
+      refundUnhandedHoldsTx(db, String(row.order_id), reason);
+    }
+  })();
   rollupOrderStatus(String(row.order_id), db);
 
   logAudit(
@@ -809,6 +843,14 @@ export function confirmReceipt(actor: Actor, orderId: string, db: Db = getDb()):
   if (!order) throw errors.notFound("That order was not found.");
   if (order.customer_id !== actor.id) throw errors.forbidden();
   if (order.status !== "DELIVERED") throw errors.invalidState("This order is not marked delivered yet.");
+  const disputed = db
+    .prepare("SELECT 1 FROM escrow_holds WHERE order_id = ? AND status = 'DISPUTED'")
+    .get(orderId);
+  if (disputed) {
+    throw errors.invalidState("A problem you reported on this order is still being decided.");
+  }
+  // Confirming receipt of the whole order releases every held payment on it.
+  releaseHandedOverHolds(orderId, "Buyer confirmed receipt of the order", db);
   db.prepare("UPDATE orders SET status = 'COMPLETED', updated_at = ? WHERE id = ?").run(nowIso(), orderId);
   logAudit(
     { actorId: actor.id, actorRole: "CUSTOMER", action: "order.completed", entityType: "order", entityId: orderId },

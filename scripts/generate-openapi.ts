@@ -475,6 +475,69 @@ const paths: Record<string, Record<string, Op>> = {
       response: { type: "object" },
     },
   },
+  "/api/v1/seller-orders/{id}/handover": {
+    post: {
+      tag: "Payment hold",
+      access: "Owning Winger / courier / admin",
+      summary: "Confirm handover with the buyer's 4-digit code; starts the buyer's checking time",
+      params: [{ name: "id", in: "path", required: true }],
+      request: { type: "object", properties: { code: { type: "string" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/seller-orders/{id}/buyer": {
+    post: {
+      tag: "Payment hold",
+      access: "Buyer",
+      summary: "Buyer confirms the items (release) or reports a problem (pauses the held money)",
+      params: [{ name: "id", in: "path", required: true }],
+      request: { type: "object", properties: { action: { type: "string", enum: ["confirm", "dispute"] }, reason: { type: "string" }, description: { type: "string" }, evidenceKeys: { type: "array" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/seller/payout-accounts": {
+    get: { tag: "Payment hold", access: "Winger", summary: "Held, released and paid money, payout numbers and payouts", response: { type: "object" } },
+    post: {
+      tag: "Payment hold",
+      access: "Approved Winger",
+      summary: "Add a mobile money payout number (needs admin approval, then a 48-hour wait)",
+      request: { type: "object", properties: { msisdn: { type: "string" }, accountName: { type: "string" }, network: { type: "string" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/admin/money": {
+    get: { tag: "Payment hold", access: "Admin / support", summary: "Held totals, open buyer reports, failed transfers and payout numbers to check", response: { type: "object" } },
+  },
+  "/api/v1/admin/disputes/{id}/decision": {
+    post: {
+      tag: "Payment hold",
+      access: "Admin with two-step sign-in",
+      summary: "Decide a buyer report: refund, release or split",
+      params: [{ name: "id", in: "path", required: true }],
+      request: { type: "object", properties: { outcome: { type: "string", enum: ["REFUND", "RELEASE", "SPLIT"] }, refundMinor: { type: "integer" }, note: { type: "string" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/admin/payouts/{id}/retry": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Retry a failed payout with the same reference", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/refunds/{id}/retry": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Retry a failed refund with the same reference", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/refunds/{id}/manual": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Record a refund returned by hand", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { reference: { type: "string" }, note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/payout-accounts/{id}/decision": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Approve or reject a payout number (not by the person who added it)", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { approve: { type: "boolean" }, note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/internal/jobs/release-holds": {
+    post: {
+      tag: "Operations",
+      access: "x-jobs-secret header",
+      summary: "Refund orders not accepted in time, release held money after checking time, send queued payouts and refunds",
+      response: { type: "object" },
+    },
+  },
   "/api/v1/deliveries/{id}/status": {
     patch: {
       tag: "Delivery",

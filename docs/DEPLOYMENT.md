@@ -50,6 +50,15 @@ npm start                 # serves on :3000 behind your proxy
 - Housekeeping: `POST /api/v1/internal/jobs/expire-reservations` with `x-jobs-secret`.
   Schedule **every minute**. It expires unpaid orders (releasing stock), expires certificates past
   `expires_at`, and purges old rate-limit rows.
+- Payment hold: `POST /api/v1/internal/jobs/release-holds` with `x-jobs-secret`. Schedule
+  **every five minutes**. It refunds orders a Winger did not accept within the acceptance time,
+  releases held money whose checking time has ended (never while a buyer report is open), and
+  sends queued payouts and refunds. Running it twice never pays twice: each transfer keeps one
+  provider reference derived from its row id.
+- Payouts and refunds need the payment provider's transfer API and its signed `payout.*` /
+  `refund.*` webhooks. Until a provider is configured they go to the admin "Held money" page as
+  failed transfers; in development with `DEV_PAYMENT_SIMULATION=true` they are marked as
+  simulated and no money moves.
 - Even if the job never runs, payment settlement refuses expired reservations and checkout
   opportunistically expires stale ones.
 

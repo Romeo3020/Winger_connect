@@ -288,13 +288,27 @@ async function main() {
   const deliveryId = sellerOrderDetail.order.sellerOrders[0]?.delivery?.id;
   assert(deliveryId, "delivery record should exist");
 
-  for (const status of ["BOOKED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"]) {
+  for (const status of ["BOOKED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"]) {
     await call(sellerSessionName(), `/api/v1/deliveries/${deliveryId}/status`, {
       method: "PATCH",
       body: { status, courierName: status === "BOOKED" ? "Journey Rider (manual)" : undefined, note: "Journey check" },
     });
   }
-  step("delivery advanced to DELIVERED by the seller (manual workflow)");
+  step("delivery advanced to OUT_FOR_DELIVERY by the seller (manual workflow)");
+
+  const withCode = await call<{
+    order: { sellerOrders: { id: string; hold: { status: string; handoverCode: string | null } | null }[] };
+  }>("customer", `/api/v1/orders/${checkout.orderId}`);
+  const heldPart = withCode.order.sellerOrders[0]!;
+  assert(heldPart.hold?.status === "HELD", `payment should be held, got ${heldPart.hold?.status}`);
+  const handoverCode = heldPart.hold?.handoverCode;
+  assert(handoverCode && /^[0-9]{4}$/.test(handoverCode), "buyer should see a 4-digit handover code");
+  const sellerView = await call<{
+    order: { sellerOrders: { hold: { handoverCode: string | null } | null }[] };
+  }>(sellerSessionName(), `/api/v1/seller/orders/${sellerOrderId}`);
+  assert(sellerView.order.sellerOrders[0]?.hold?.handoverCode === null, "seller must not see the handover code");
+  await call(sellerSessionName(), `/api/v1/seller-orders/${sellerOrderId}/handover`, { body: { code: handoverCode } });
+  step("payment held; seller entered the buyer's handover code and the delivery is DELIVERED");
 
   const delivered = await call<{
     order: { status: string; sellerOrders: { items: { id: string; eligibleForReview: boolean }[] }[] };
@@ -307,6 +321,23 @@ async function main() {
     body: { orderItemId: item.id, rating: 5, comment: "Journey check review with a delivered item." },
   });
   step("customer posted a verified-purchase review");
+
+  await call("customer", `/api/v1/seller-orders/${sellerOrderId}/buyer`, { body: { action: "confirm" } });
+  const released = await call<{ order: { status: string; sellerOrders: { hold: { status: string } | null }[] } }>(
+    "customer",
+    `/api/v1/orders/${checkout.orderId}`,
+  );
+  assert(released.order.sellerOrders[0]?.hold?.status === "RELEASED", "hold should be released after It's right");
+  assert(released.order.status === "COMPLETED", `order should be COMPLETED, got ${released.order.status}`);
+  const sellerMoney = await call<{ payouts: { status: string }[]; hasUsableAccount: boolean }>(
+    sellerSessionName(),
+    "/api/v1/seller/payout-accounts",
+  );
+  assert(
+    sellerMoney.payouts[0]?.status === "AWAITING_ACCOUNT",
+    `payout should wait for an approved number, got ${sellerMoney.payouts[0]?.status}`,
+  );
+  step("buyer tapped It's right; money released and the payout waits for an approved payout number");
 
   const secondCheckout = await call<{ orderId: string }>("customer", "/api/v1/cart", {
     body: { productId: created.product.id, quantity: 1 },

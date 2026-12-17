@@ -19,19 +19,48 @@ export interface PaymentIntentResult {
   nextStep: "REDIRECT_TO_PROVIDER" | "AWAITING_CUSTOMER_CONFIRMATION" | "PROVIDER_UNCONFIGURED";
 }
 
+export type MoneyEventType = "payout.succeeded" | "payout.failed" | "refund.succeeded" | "refund.failed";
+
 export interface NormalizedWebhookEvent {
   eventId: string;
-  eventType: "payment.succeeded" | "payment.failed" | "payment.cancelled";
+  eventType: "payment.succeeded" | "payment.failed" | "payment.cancelled" | MoneyEventType;
   providerReference: string;
   amountMinor: number | null;
   currency: string | null;
+  reason: string | null;
+}
+
+/**
+ * Money leaving the platform: a payout to a Winger's mobile money number, or a
+ * refund back to the buyer. The provider confirms the result by signed webhook;
+ * the reference is derived from our own id so a retry can never create a
+ * second transfer at the provider.
+ */
+export interface MoneyTransferInput {
+  transferId: string;
+  kind: "PAYOUT" | "REFUND";
+  amountMinor: number;
+  currency: string;
+  msisdn: string | null;
+  paymentReference: string | null;
+  idempotencyKey: string;
+}
+
+export interface MoneyTransferResult {
+  providerReference: string;
+  status: "SENT";
 }
 
 export interface PaymentProvider {
   readonly name: string;
   readonly configured: boolean;
   createIntent(input: PaymentIntentInput): Promise<PaymentIntentResult>;
+  sendMoney(input: MoneyTransferInput): Promise<MoneyTransferResult>;
   verifyWebhook(rawBody: string, signature: string | null): NormalizedWebhookEvent;
+}
+
+export function moneyTransferReference(providerName: string, kind: "PAYOUT" | "REFUND", transferId: string): string {
+  return `${providerName.toLowerCase()}_${kind.toLowerCase()}_${transferId}`;
 }
 
 /**
@@ -45,6 +74,9 @@ const unconfigured: PaymentProvider = {
     throw errors.providerUnconfigured(
       "No payment provider is configured. Record the provider decision in OPEN_DECISIONS.md (D-03) and set PAYMENT_PROVIDER.",
     );
+  },
+  async sendMoney() {
+    throw errors.providerUnconfigured("No payment provider is configured, so payouts and refunds cannot be sent.");
   },
   verifyWebhook() {
     throw errors.providerUnconfigured("No payment provider is configured.");
@@ -81,6 +113,16 @@ class HmacPaymentProvider implements PaymentProvider {
     };
   }
 
+  async sendMoney(input: MoneyTransferInput): Promise<MoneyTransferResult> {
+    // No live vendor call is made until a vendor is selected. The reference is
+    // fixed by our transfer id, so sending the same transfer again is a no-op at
+    // the provider; the result arrives later on the signed webhook.
+    if (input.kind === "PAYOUT" && !input.msisdn) {
+      throw errors.validation("A payout needs an approved mobile money number.");
+    }
+    return { providerReference: moneyTransferReference(this.name, input.kind, input.transferId), status: "SENT" };
+  }
+
   verifyWebhook(rawBody: string, signature: string | null): NormalizedWebhookEvent {
     if (!signature) throw errors.forbidden("Missing webhook signature.");
     const expected = hmacSha256(this.webhookSecret, rawBody);
@@ -103,6 +145,10 @@ class HmacPaymentProvider implements PaymentProvider {
       "payment.succeeded": "payment.succeeded",
       "payment.failed": "payment.failed",
       "payment.cancelled": "payment.cancelled",
+      "payout.succeeded": "payout.succeeded",
+      "payout.failed": "payout.failed",
+      "refund.succeeded": "refund.succeeded",
+      "refund.failed": "refund.failed",
     };
     const mapped = normalized[eventType];
     if (!mapped) throw errors.validation(`Unsupported webhook event type: ${eventType}`);
@@ -112,6 +158,7 @@ class HmacPaymentProvider implements PaymentProvider {
       providerReference: reference,
       amountMinor: typeof payload.amount === "number" ? payload.amount : null,
       currency: typeof payload.currency === "string" ? payload.currency : null,
+      reason: typeof payload.reason === "string" ? payload.reason.slice(0, 300) : null,
     };
   }
 }

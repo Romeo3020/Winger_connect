@@ -16,6 +16,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const pendingApplications = (
     db.prepare("SELECT COUNT(*) AS c FROM verification_cases WHERE status = 'PENDING'").get() as { c: number }
   ).c;
+  const moneyAttention = (
+    db
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM disputes WHERE status = 'OPEN')
+              + (SELECT COUNT(*) FROM payouts WHERE status = 'FAILED')
+              + (SELECT COUNT(*) FROM refunds WHERE status = 'FAILED')
+              + (SELECT COUNT(*) FROM payout_accounts WHERE status = 'PENDING_APPROVAL') AS c`,
+      )
+      .get() as { c: number }
+  ).c;
   const pendingCertificates = (
     db.prepare("SELECT COUNT(*) AS c FROM authenticity_certificates WHERE status = 'PENDING_REVIEW'").get() as {
       c: number;
@@ -46,6 +56,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               badge: pendingCertificates || undefined,
             },
             { href: "/admin/orders", label: "Orders", icon: <ClipboardIcon width={15} height={15} /> },
+            {
+              href: "/admin/money",
+              label: "Held money",
+              icon: <ShieldIcon width={15} height={15} />,
+              badge: moneyAttention || undefined,
+            },
             { href: "/admin/users", label: "Users", icon: <UsersIcon width={15} height={15} /> },
           ],
         },

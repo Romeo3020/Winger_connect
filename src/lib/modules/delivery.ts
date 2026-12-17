@@ -5,6 +5,12 @@ import { hasRole } from "@/lib/auth/guards";
 import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
 import { rollupOrderStatus } from "@/lib/modules/orders";
+import {
+  HANDOVER_REQUIRED_MESSAGE,
+  getHoldBySellerOrder,
+  handoverRequired,
+  startCheckingWindow,
+} from "@/lib/modules/escrow";
 
 export type DeliveryStatus =
   | "NOT_REQUIRED"
@@ -81,6 +87,11 @@ export async function updateDeliveryStatus(
   if (input.status === "BOOKED" && !input.courierName?.trim() && !delivery.courier_name) {
     throw errors.validation("Record the courier or rider name when booking a delivery.");
   }
+  // While the buyer's money is held, only the buyer's handover code (or the
+  // buyer's own confirmation) marks the items delivered. Admins may override.
+  if (input.status === "DELIVERED" && !isAdmin && handoverRequired(String(delivery.seller_order_id), db)) {
+    throw errors.invalidState(HANDOVER_REQUIRED_MESSAGE);
+  }
 
   const timestamp = nowIso();
   db.transaction(() => {
@@ -119,6 +130,8 @@ export async function updateDeliveryStatus(
         timestamp,
         String(delivery.seller_order_id),
       );
+      const hold = getHoldBySellerOrder(String(delivery.seller_order_id), db);
+      if (hold && hold.status === "HELD" && !hold.handed_over_at) startCheckingWindow(db, hold, "ADMIN");
     }
     if (["RETURN_TO_SELLER", "LOST", "DAMAGED"].includes(input.status)) {
       db.prepare("UPDATE seller_orders SET status = 'FULFILLED', updated_at = ? WHERE id = ?").run(

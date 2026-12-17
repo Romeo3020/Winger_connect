@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
 import { getPaymentProvider, paymentProviderStatus } from "@/lib/providers/payment";
 import { expireOrder, settleOrderAsPaid } from "@/lib/modules/orders";
+import { handleMoneyWebhook } from "@/lib/modules/escrow";
 
 export interface PaymentView {
   id: string;
@@ -128,6 +129,7 @@ export interface WebhookResult {
   duplicate: boolean;
   orderId?: string;
   paymentStatus?: string;
+  transferStatus?: string;
 }
 
 function recordPaymentEvent(
@@ -207,6 +209,12 @@ export function handlePaymentWebhook(
   const provider = getPaymentProvider(providerName);
   if (!provider.configured) throw errors.providerUnconfigured("Unknown or unconfigured payment provider.");
   const event = provider.verifyWebhook(rawBody, signature);
+
+  // Payout and refund confirmations belong to the payment hold.
+  if (event.eventType.startsWith("payout.") || event.eventType.startsWith("refund.")) {
+    const result = handleMoneyWebhook(provider.name, event, db);
+    return { received: true, duplicate: result.duplicate, transferStatus: result.status };
+  }
 
   const duplicate = db
     .prepare("SELECT id FROM payment_events WHERE provider_event_id = ?")
