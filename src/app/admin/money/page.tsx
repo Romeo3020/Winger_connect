@@ -3,7 +3,7 @@ import { getAdminMoney } from "@/lib/modules/escrow";
 import { privateUrl } from "@/lib/providers/storage";
 import { requirePageStaff } from "@/lib/page-auth";
 import { formatMoney } from "@/lib/money";
-import { DisputeDecision, PayoutAccountDecision, TransferAction } from "@/components/admin/MoneyTools";
+import { DisputeDecision, LockedHandoverConfirm, PayoutAccountDecision, TransferAction } from "@/components/admin/MoneyTools";
 import { Badge, Stat, formatDateTime } from "@/components/ui";
 import { DISPUTE_REASONS } from "@/components/orders/holdText";
 
@@ -65,6 +65,54 @@ export default async function AdminMoneyPage() {
                 </div>
               ) : null}
               {canDecide ? <DisputeDecision disputeId={dispute.id} grossMinor={dispute.grossMinor} /> : null}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="card stack">
+        <h3 style={{ fontSize: "1.15rem" }}>Locked handovers</h3>
+        <p className="note" style={{ margin: 0 }}>
+          Too many wrong codes were tried on these orders, so the buyer&apos;s code no longer works. Confirm the handover only
+          after you have checked with the buyer that the items are in their hands. The checking window then starts as usual.
+        </p>
+        {money.lockedHandovers.length === 0 ? (
+          <p className="note" style={{ margin: 0 }}>None locked.</p>
+        ) : (
+          money.lockedHandovers.map((locked) => (
+            <div key={locked.sellerOrderId} className="panel stack" style={{ padding: "0.8rem", gap: "0.35rem" }}>
+              <strong className="small">
+                Order <span className="mono">{locked.orderNumber}</span> · {locked.sellerName}
+              </strong>
+              <span className="note">
+                Buyer {locked.buyerName} · held {formatMoney(locked.grossMinor, locked.currency)} · {locked.attempts} wrong
+                codes
+              </span>
+              {canDecide ? <LockedHandoverConfirm sellerOrderId={locked.sellerOrderId} /> : null}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="card stack">
+        <h3 style={{ fontSize: "1.15rem" }}>Refunds not yet confirmed</h3>
+        <p className="note" style={{ margin: 0 }}>
+          Every refund still waiting for the payment provider, oldest first. A late payment is a payment that arrived after
+          its order had closed; it is returned in full.
+        </p>
+        {money.openRefunds.length === 0 ? (
+          <p className="note" style={{ margin: 0 }}>None waiting.</p>
+        ) : (
+          money.openRefunds.map((refund) => (
+            <div key={refund.id} className="row-between" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
+              <span className="small">
+                {refund.kind === "LATE_PAYMENT" ? "Late payment" : "Refund"} {formatMoney(refund.amountMinor, refund.currency)} ·{" "}
+                <span className="mono">{refund.orderNumber}</span>
+              </span>
+              <span className="note">
+                <Badge tone={refund.status === "FAILED" ? "danger" : "gold"}>{refund.status}</Badge> since{" "}
+                {formatDateTime(refund.createdAt)}
+              </span>
             </div>
           ))
         )}

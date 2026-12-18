@@ -13737,7 +13737,7 @@
         "tags": [
           "Payment hold"
         ],
-        "summary": "Buyer confirms the items (release) or reports a problem (pauses the held money)",
+        "summary": "Buyer confirms the items (release) or reports a problem (pauses the held money). Before a handover is recorded, confirm needs early: true",
         "security": [
           {
             "sessionCookie": []
@@ -13767,6 +13767,9 @@
                       "confirm",
                       "dispute"
                     ]
+                  },
+                  "early": {
+                    "type": "boolean"
                   },
                   "reason": {
                     "type": "string"
@@ -16470,6 +16473,353 @@
         }
       }
     },
+    "/api/v1/admin/seller-orders/{id}/handover": {
+      "post": {
+        "operationId": "post_admin_seller_orders_id_handover",
+        "tags": [
+          "Payment hold"
+        ],
+        "summary": "Record a handover the buyer's code could not confirm (for example a locked code); starts the checking window",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "description": "Access: Admin with two-step sign-in. Body is validated server-side; unknown fields are rejected. Errors use the shared Error schema.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "INSUFFICIENT_STOCK",
+                            "INVALID_STATE",
+                            "PROVIDER_UNCONFIGURED",
+                            "FILE_REJECTED",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (role, ownership, origin or 2FA requirement)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "INSUFFICIENT_STOCK",
+                            "INVALID_STATE",
+                            "PROVIDER_UNCONFIGURED",
+                            "FILE_REJECTED",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (stock, state transition, duplicate)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "INSUFFICIENT_STOCK",
+                            "INVALID_STATE",
+                            "PROVIDER_UNCONFIGURED",
+                            "FILE_REJECTED",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "INSUFFICIENT_STOCK",
+                            "INVALID_STATE",
+                            "PROVIDER_UNCONFIGURED",
+                            "FILE_REJECTED",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "INSUFFICIENT_STOCK",
+                            "INVALID_STATE",
+                            "PROVIDER_UNCONFIGURED",
+                            "FILE_REJECTED",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Provider unconfigured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "INSUFFICIENT_STOCK",
+                            "INVALID_STATE",
+                            "PROVIDER_UNCONFIGURED",
+                            "FILE_REJECTED",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/payout-accounts/{id}/decision": {
       "post": {
         "operationId": "post_admin_payout_accounts_id_decision",
@@ -17142,13 +17492,13 @@
         "tags": [
           "Delivery"
         ],
-        "summary": "Record a manual delivery event",
+        "summary": "Record a manual delivery event. Marking it delivered without the buyer's code needs an admin with two-step sign-in and a note",
         "security": [
           {
             "sessionCookie": []
           }
         ],
-        "description": "Access: Owning Winger / admin / courier role. Body is validated server-side; unknown fields are rejected. Errors use the shared Error schema.",
+        "description": "Access: Owning Winger / admin / the courier assigned to the delivery. Body is validated server-side; unknown fields are rejected. Errors use the shared Error schema.",
         "parameters": [
           {
             "name": "id",
@@ -17176,6 +17526,9 @@
                     "type": "string"
                   },
                   "trackingRef": {
+                    "type": "string"
+                  },
+                  "courierUserId": {
                     "type": "string"
                   }
                 }
@@ -19530,7 +19883,7 @@
         "tags": [
           "Admin"
         ],
-        "summary": "Audited manual payment reconciliation (bank transfer confirmation)",
+        "summary": "Audited manual payment reconciliation (bank transfer confirmation) (test and demo databases only: refused unless MANUAL_RECONCILIATION_ENABLED is on, and always refused in production)",
         "security": [
           {
             "sessionCookie": []

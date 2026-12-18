@@ -4,7 +4,7 @@ import { requireActor } from "@/lib/auth/guards";
 import { buyerConfirm, openDispute, sendQueuedMoney } from "@/lib/modules/escrow";
 
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("confirm") }),
+  z.object({ action: z.literal("confirm"), early: z.boolean().optional() }),
   z.object({
     action: z.literal("dispute"),
     reason: z.enum(["NOT_RECEIVED", "NOT_AS_DESCRIBED", "FAKE_OR_WRONG", "DAMAGED", "OTHER"]),
@@ -19,7 +19,7 @@ export const POST = withApi<{ id: string }>(async ({ req, params, actor }) => {
   const resolved = requireActor(actor);
   const body = schema.parse(await readJson(req));
   if (body.action === "confirm") {
-    await buyerConfirm(resolved, params.id);
+    await buyerConfirm(resolved, params.id, undefined, { early: body.early === true });
     await sendQueuedMoney();
     return { body: { status: "RELEASED" } };
   }

@@ -174,3 +174,54 @@ export function PayoutAccountDecision({ accountId }: { accountId: string }) {
     </div>
   );
 }
+
+/** Support confirms a handover after the buyer's code was locked by too many wrong tries. */
+export function LockedHandoverConfirm({ sellerOrderId }: { sellerOrderId: string }) {
+  const { run, submitting, error } = useSubmit();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+
+  if (!open) {
+    return (
+      <button className="btn btn-sm btn-outline" type="button" onClick={() => setOpen(true)}>
+        Confirm handover
+      </button>
+    );
+  }
+
+  return (
+    <form
+      className="stack"
+      style={{ gap: "0.4rem", minWidth: "240px" }}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const result = await run(`/api/v1/admin/seller-orders/${sellerOrderId}/handover`, { body: { reason } });
+        if (result) setOpen(false);
+      }}
+    >
+      <textarea
+        className="textarea"
+        style={{ minHeight: "60px" }}
+        placeholder="How you checked that the buyer has the items (min 10 characters)"
+        value={reason}
+        maxLength={600}
+        onChange={(event) => setReason(event.target.value)}
+        required
+      />
+      <label className="small row" style={{ gap: "0.4rem" }}>
+        <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+        I spoke to the buyer and they have the items. This starts the checking window, after which the Winger is paid.
+      </label>
+      {error ? <span className="field-error">{error}</span> : null}
+      <div className="row" style={{ gap: "0.3rem" }}>
+        <button className="btn btn-sm" type="submit" disabled={submitting || !checked || reason.trim().length < 10}>
+          Record handover
+        </button>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

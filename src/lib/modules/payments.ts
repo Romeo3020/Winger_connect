@@ -7,7 +7,7 @@ import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
 import { getPaymentProvider, paymentProviderStatus } from "@/lib/providers/payment";
 import { expireOrder, settleOrderAsPaid } from "@/lib/modules/orders";
-import { handleMoneyWebhook } from "@/lib/modules/escrow";
+import { handleMoneyWebhook, normaliseMsisdn, queueLatePaymentRefundTx } from "@/lib/modules/escrow";
 
 export interface PaymentView {
   id: string;
@@ -77,14 +77,17 @@ export async function initiatePayment(
   const paymentId = newId();
   const timestamp = nowIso();
   db.prepare(
-    `INSERT INTO payments (id, order_id, provider, provider_reference, amount_minor, currency, status, created_at, updated_at)
-     VALUES (?, ?, ?, NULL, ?, ?, 'INITIATED', ?, ?)`,
+    `INSERT INTO payments (id, order_id, provider, provider_reference, amount_minor, currency, status, payer_msisdn, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, ?, ?, 'INITIATED', ?, ?, ?)`,
   ).run(
     paymentId,
     orderId,
     provider.name,
     Number(order.grand_total_minor),
     String(order.currency),
+    // The number the buyer pays from is kept so a refund can go back to it.
+    // The provider's confirmation replaces it if it reports another number.
+    actor.phone ? normaliseMsisdn(actor.phone) : null,
     timestamp,
     timestamp,
   );
@@ -153,28 +156,33 @@ function recordPaymentEvent(
 
 /**
  * Money arrived for an order that can no longer be fulfilled (its stock hold
- * expired or it was cancelled). The payment is kept as received, flagged
- * REFUND_PENDING on both the payment and the order, and raised to staff. The
- * provider gets a success response so it stops retrying.
+ * expired or it was cancelled), or for an order another payment already paid.
+ * The payment is kept as received and flagged REFUND_PENDING, and a refund row
+ * is queued in the same transaction so the money is tracked until it is back
+ * with the buyer: it shows on the admin Held money page with its age. An order
+ * that another payment paid keeps its own payment status. The provider gets a
+ * success response so it stops retrying.
  */
 function flagLatePayment(db: Db, payment: Record<string, unknown>, reason: string): void {
   const orderId = String(payment.order_id);
   const timestamp = nowIso();
+  let refundId: string | null = null;
   db.transaction(() => {
     db.prepare(
       "UPDATE payments SET status = 'REFUND_PENDING', failure_reason = ?, updated_at = ? WHERE id = ?",
     ).run(reason, timestamp, String(payment.id));
-    db.prepare("UPDATE orders SET payment_status = 'REFUND_PENDING', updated_at = ? WHERE id = ?").run(
-      timestamp,
-      orderId,
-    );
+    db.prepare(
+      `UPDATE orders SET payment_status = 'REFUND_PENDING', updated_at = ?
+        WHERE id = ? AND status IN ('EXPIRED','CANCELLED','REFUNDED')`,
+    ).run(timestamp, orderId);
+    refundId = queueLatePaymentRefundTx(db, String(payment.id), reason);
   })();
   logAudit(
     {
       action: "payment.late_refund_required",
       entityType: "order",
       entityId: orderId,
-      metadata: { paymentId: String(payment.id), amountMinor: Number(payment.amount_minor), reason },
+      metadata: { paymentId: String(payment.id), amountMinor: Number(payment.amount_minor), reason, refundId },
     },
     db,
   );
@@ -273,36 +281,66 @@ export function handlePaymentWebhook(
   }
 
   const orderId = String(payment.order_id);
+  const payerMsisdn = event.payerMsisdn ? normaliseMsisdn(event.payerMsisdn) : null;
+  // Payment status only moves forward. A success can follow a failure (the
+  // money went after all), but a failure or cancellation never undoes a
+  // success: such a late message is recorded and changes nothing.
+  let changed = 0;
   db.transaction(() => {
+    if (event.eventType === "payment.succeeded") {
+      changed = db
+        .prepare(
+          `UPDATE payments SET status = 'SUCCEEDED', paid_at = ?, payer_msisdn = COALESCE(?, payer_msisdn), failure_reason = NULL, updated_at = ?
+            WHERE id = ? AND status IN ('INITIATED','PENDING','FAILED','CANCELLED')`,
+        )
+        .run(nowIso(), payerMsisdn, nowIso(), String(payment.id)).changes;
+    } else if (event.eventType === "payment.failed") {
+      changed = db
+        .prepare(
+          "UPDATE payments SET status = 'FAILED', failure_reason = ?, updated_at = ? WHERE id = ? AND status IN ('INITIATED','PENDING')",
+        )
+        .run("Provider reported failure", nowIso(), String(payment.id)).changes;
+      if (changed > 0) {
+        db.prepare(
+          "UPDATE orders SET payment_status = 'FAILED', updated_at = ? WHERE id = ? AND status = 'PENDING_PAYMENT'",
+        ).run(nowIso(), orderId);
+      }
+    } else {
+      changed = db
+        .prepare(
+          "UPDATE payments SET status = 'CANCELLED', updated_at = ? WHERE id = ? AND status IN ('INITIATED','PENDING','FAILED')",
+        )
+        .run(nowIso(), String(payment.id)).changes;
+      if (changed > 0) {
+        db.prepare(
+          "UPDATE orders SET payment_status = 'CANCELLED', updated_at = ? WHERE id = ? AND status = 'PENDING_PAYMENT'",
+        ).run(nowIso(), orderId);
+      }
+    }
     recordPaymentEvent(db, {
       paymentId: String(payment.id),
       provider: provider.name,
       eventId: event.eventId,
       eventType: event.eventType,
-      summary: { amount: event.amountMinor, currency: event.currency },
+      summary:
+        changed > 0
+          ? { amount: event.amountMinor, currency: event.currency }
+          : { amount: event.amountMinor, currency: event.currency, ignored: `payment was already ${String(payment.status)}` },
     });
-
-    if (event.eventType === "payment.succeeded") {
-      db.prepare(
-        "UPDATE payments SET status = 'SUCCEEDED', paid_at = ?, updated_at = ? WHERE id = ?",
-      ).run(nowIso(), nowIso(), String(payment.id));
-    } else if (event.eventType === "payment.failed") {
-      db.prepare(
-        "UPDATE payments SET status = 'FAILED', failure_reason = ?, updated_at = ? WHERE id = ?",
-      ).run("Provider reported failure", nowIso(), String(payment.id));
-      db.prepare(
-        "UPDATE orders SET payment_status = 'FAILED', updated_at = ? WHERE id = ? AND status = 'PENDING_PAYMENT'",
-      ).run(nowIso(), orderId);
-    } else {
-      db.prepare("UPDATE payments SET status = 'CANCELLED', updated_at = ? WHERE id = ?").run(
-        nowIso(),
-        String(payment.id),
-      );
-      db.prepare(
-        "UPDATE orders SET payment_status = 'CANCELLED', updated_at = ? WHERE id = ? AND status = 'PENDING_PAYMENT'",
-      ).run(nowIso(), orderId);
-    }
   })();
+
+  if (changed === 0) {
+    logAudit(
+      {
+        action: "payment.webhook.ignored",
+        entityType: "payment",
+        entityId: String(payment.id),
+        metadata: { provider: provider.name, eventId: event.eventId, eventType: event.eventType, status: String(payment.status) },
+      },
+      db,
+    );
+    return { received: true, duplicate: false, orderId, paymentStatus: String(payment.status) };
+  }
 
   let paymentStatus: string =
     event.eventType === "payment.succeeded"
@@ -380,14 +418,15 @@ export async function simulateDevPayment(
   const paymentId = newId();
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO payments (id, order_id, provider, provider_reference, amount_minor, currency, status, method, checkout_url, created_at, updated_at, paid_at)
-       VALUES (?, ?, 'DEVELOPMENT_SIMULATOR', ?, ?, ?, 'SUCCEEDED', 'SANDBOX', NULL, ?, ?, ?)`,
+      `INSERT INTO payments (id, order_id, provider, provider_reference, amount_minor, currency, status, method, checkout_url, payer_msisdn, created_at, updated_at, paid_at)
+       VALUES (?, ?, 'DEVELOPMENT_SIMULATOR', ?, ?, ?, 'SUCCEEDED', 'SANDBOX', NULL, ?, ?, ?, ?)`,
     ).run(
       paymentId,
       orderId,
       `dev_${orderId}`,
       Number(order.grand_total_minor),
       String(order.currency),
+      actor.phone ? normaliseMsisdn(actor.phone) : null,
       timestamp,
       timestamp,
       timestamp,
@@ -437,6 +476,14 @@ export function reconcileManually(
   db: Db = getDb(),
 ): void {
   if (!hasRole(actor, "ADMIN")) throw errors.forbidden("Only an administrator can reconcile a payment.");
+  if (!paymentProviderStatus().manualReconciliation) {
+    // Real customer money must arrive through a licensed gateway's confirmed
+    // payment. Marking an order paid by hand is for test and demo databases
+    // only (MANUAL_RECONCILIATION_ENABLED, never in production).
+    throw errors.forbidden(
+      "Marking an order paid by hand is turned off. Real payments must be confirmed by the payment gateway.",
+    );
+  }
   if (input.note.trim().length < 15) {
     throw errors.validation("Record a reconciliation note of at least 15 characters.");
   }

@@ -158,6 +158,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     handoverCode={sellerOrder.hold.handoverCode}
                     handoverLocked={sellerOrder.hold.handoverLocked}
                     canConfirm={sellerOrder.hold.canBuyerConfirm}
+                    handedOver={Boolean(sellerOrder.hold.handedOverAt)}
                     canDispute={sellerOrder.hold.canDispute}
                     disputeText={
                       sellerOrder.hold.dispute

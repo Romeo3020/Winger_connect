@@ -144,7 +144,7 @@ describe("payment hold", () => {
     const soB = sellerOrderFor(orderId, sellerB);
     await accept(soA.id, sellerA);
     await accept(soB.id, sellerB);
-    await buyerConfirm(buyer(), soA.id, db);
+    await buyerConfirm(buyer(), soA.id, db, { early: true });
     expect(holdFor(soA.id).status).toBe("RELEASED");
     expect(holdFor(soB.id).status).toBe("HELD");
     const payouts = db.prepare("SELECT hold_id, amount_minor FROM payouts").all() as { hold_id: string; amount_minor: number }[];
@@ -271,14 +271,18 @@ describe("payment hold", () => {
     const seller = actorFor(db, sellerA.userId);
     await accept(so.id, sellerA);
     const delivery = db.prepare("SELECT id FROM deliveries WHERE seller_order_id = ?").get(so.id) as { id: string };
-    await updateDeliveryStatus(seller, { deliveryId: delivery.id, status: "BOOKED", courierName: "Rider" }, db);
+    const courier = actorFor(db, createUser(db, { roles: ["COURIER"], name: "Courier" }).id);
+    await updateDeliveryStatus(
+      seller,
+      { deliveryId: delivery.id, status: "BOOKED", courierName: "Rider", courierUserId: courier.id },
+      db,
+    );
     for (const status of ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"] as const) {
       await updateDeliveryStatus(seller, { deliveryId: delivery.id, status }, db);
     }
     await expect(updateDeliveryStatus(seller, { deliveryId: delivery.id, status: "DELIVERED" }, db)).rejects.toThrow(
       /handover code/i,
     );
-    const courier = actorFor(db, createUser(db, { roles: ["COURIER"], name: "Courier" }).id);
     await expect(updateDeliveryStatus(courier, { deliveryId: delivery.id, status: "DELIVERED" }, db)).rejects.toThrow(
       /handover code/i,
     );
@@ -316,7 +320,7 @@ describe("payment hold", () => {
     const orderId = paidOrder();
     const so = sellerOrderFor(orderId, sellerA);
     await accept(so.id, sellerA);
-    await buyerConfirm(buyer(), so.id, db);
+    await buyerConfirm(buyer(), so.id, db, { early: true });
     expect((await sendQueuedMoney(db)).sent).toBe(1);
     const payout = db.prepare("SELECT * FROM payouts").get() as Record<string, unknown>;
     expect(payout.status).toBe("SENT");
@@ -351,7 +355,7 @@ describe("payment hold", () => {
     const orderId = paidOrder();
     const so = sellerOrderFor(orderId, sellerA);
     await accept(so.id, sellerA);
-    await buyerConfirm(buyer(), so.id, db);
+    await buyerConfirm(buyer(), so.id, db, { early: true });
     await sendQueuedMoney(db);
     const payout = db.prepare("SELECT * FROM payouts").get() as Record<string, unknown>;
     const reference = String(payout.provider_reference);
@@ -378,7 +382,7 @@ describe("payment hold", () => {
     const orderId = paidOrder();
     const so = sellerOrderFor(orderId, sellerA);
     await accept(so.id, sellerA);
-    await buyerConfirm(buyer(), so.id, db);
+    await buyerConfirm(buyer(), so.id, db, { early: true });
     expect((db.prepare("SELECT status FROM payouts").get() as { status: string }).status).toBe("AWAITING_ACCOUNT");
 
     // Not usable before approval, even after the wait.

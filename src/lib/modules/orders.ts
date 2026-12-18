@@ -1,7 +1,7 @@
 import { addMinutes, getDb, newId, nowIso, type Db } from "@/lib/db";
 import { errors } from "@/lib/errors";
 import type { Actor } from "@/lib/auth/session";
-import { hasRole } from "@/lib/auth/guards";
+import { hasRole, requireAdminTwoFactor } from "@/lib/auth/guards";
 import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
 import { getBooleanSetting, getNumberSetting } from "@/lib/settings";
@@ -9,6 +9,7 @@ import { percentOf } from "@/lib/money";
 import { getAddressForUser } from "@/lib/modules/identity";
 import {
   HANDOVER_REQUIRED_MESSAGE,
+  cancelSellerOrderTx,
   createHoldsForOrder,
   getHoldBySellerOrder,
   handoverRequired,
@@ -675,22 +676,28 @@ export function cancelOrder(actor: Actor, input: { orderId: string; reason: stri
       throw errors.invalidState("The self-service cancellation window has passed. Contact support.");
     }
   }
-  if (order.status !== "PENDING_PAYMENT" && order.payment_status === "PAID" && !isStaff) {
+  const moneyTaken = ["PAID", "REFUND_PENDING", "PARTIALLY_REFUNDED"].includes(String(order.payment_status));
+  if (order.status !== "PENDING_PAYMENT" && moneyTaken && !isStaff) {
     throw errors.invalidState("Paid orders need support to arrange a refund.");
   }
 
   const timestamp = nowIso();
   db.transaction(() => {
     releaseReservations(input.orderId, db);
-    const paymentStatus = order.payment_status === "PAID" ? "REFUND_PENDING" : "CANCELLED";
-    db.prepare(
-      `UPDATE orders SET status = 'CANCELLED', payment_status = ?, cancelled_at = ?, cancellation_reason = ?, updated_at = ? WHERE id = ?`,
-    ).run(paymentStatus, timestamp, input.reason.trim(), timestamp, input.orderId);
+    // Held money for items not yet handed over goes back to the buyer.
+    const refunded = refundUnhandedHoldsTx(db, input.orderId, `Order cancelled: ${input.reason.trim()}`);
     db.prepare(
       "UPDATE seller_orders SET status = 'CANCELLED', updated_at = ? WHERE order_id = ? AND status IN ('AWAITING_SELLER_ACCEPTANCE','ACCEPTED','READY')",
     ).run(timestamp, input.orderId);
-    // Held money for items not yet handed over goes back to the buyer.
-    refundUnhandedHoldsTx(db, input.orderId, `Order cancelled: ${input.reason.trim()}`);
+    // The payment status says "refund pending" only when a refund was really queued.
+    const paymentStatus = !moneyTaken
+      ? "CANCELLED"
+      : refunded > 0 && order.payment_status === "PAID"
+        ? "REFUND_PENDING"
+        : String(order.payment_status);
+    db.prepare(
+      `UPDATE orders SET status = 'CANCELLED', payment_status = ?, cancelled_at = ?, cancellation_reason = ?, updated_at = ? WHERE id = ?`,
+    ).run(paymentStatus, timestamp, input.reason.trim(), timestamp, input.orderId);
   })();
 
   logAudit(
@@ -714,6 +721,24 @@ export function cancelOrder(actor: Actor, input: { orderId: string; reason: stri
     },
     db,
   );
+}
+
+/**
+ * Checks an admin's override of the handover code (marking items collected or
+ * delivered without it). Needs two-factor sign-in and a written reason, and is
+ * refused while a dispute is open: the dispute decision settles that money.
+ */
+export function assertHandoverOverrideAllowed(actor: Actor, sellerOrderId: string, note: string | undefined, db: Db): void {
+  requireAdminTwoFactor(actor);
+  if (!note || note.trim().length < 10) {
+    throw errors.validation("Record why the handover is being confirmed without the buyer's code (at least 10 characters).", {
+      note: "Say how you know the buyer has the items.",
+    });
+  }
+  const hold = getHoldBySellerOrder(sellerOrderId, db);
+  if (hold?.status === "DISPUTED") {
+    throw errors.invalidState("The buyer reported a problem with these items. Decide the dispute instead.");
+  }
 }
 
 /** Seller fulfilment transitions. Only the owning seller (or admin) may advance. */
@@ -753,33 +778,51 @@ export async function updateSellerOrderStatus(
     throw errors.invalidState("This order is not paid yet, so fulfilment cannot start.");
   }
 
-  // Marking items collected needs the buyer's handover code while money is held.
-  if (input.status === "FULFILLED" && handoverRequired(input.sellerOrderId, db) && !isAdmin) {
-    throw errors.invalidState(HANDOVER_REQUIRED_MESSAGE);
+  // Marking items collected needs the buyer's handover code while money is
+  // held. Support may override, but only with two-factor sign-in and a reason,
+  // because the override starts the clock that releases the Winger's money.
+  const override = input.status === "FULFILLED" && handoverRequired(input.sellerOrderId, db);
+  if (override) {
+    if (!isAdmin) throw errors.invalidState(HANDOVER_REQUIRED_MESSAGE);
+    assertHandoverOverrideAllowed(actor, input.sellerOrderId, input.note, db);
   }
 
   const timestamp = nowIso();
   db.transaction(() => {
-    db.prepare("UPDATE seller_orders SET status = ?, updated_at = ?, accepted_at = COALESCE(accepted_at, ?) WHERE id = ?").run(
-      input.status,
-      timestamp,
-      input.status === "ACCEPTED" ? timestamp : null,
-      input.sellerOrderId,
-    );
+    if (input.status === "REJECTED" || input.status === "CANCELLED") {
+      // Only this Winger's part of the order is cancelled and refunded.
+      const reason = `${String(row.shop_name)} ${input.status === "REJECTED" ? "rejected" : "cancelled"} their part of the order`;
+      if (!cancelSellerOrderTx(db, input.sellerOrderId, input.status, reason)) {
+        throw errors.conflict("This order was changed by someone else. Reload and check it.");
+      }
+      return;
+    }
+    const changed = db
+      .prepare(
+        "UPDATE seller_orders SET status = ?, updated_at = ?, accepted_at = COALESCE(accepted_at, ?) WHERE id = ? AND status = ?",
+      )
+      .run(input.status, timestamp, input.status === "ACCEPTED" ? timestamp : null, input.sellerOrderId, String(row.status))
+      .changes;
+    if (changed === 0) throw errors.conflict("This order was changed by someone else. Reload and check it.");
     if (input.status === "FULFILLED") {
       const hold = getHoldBySellerOrder(input.sellerOrderId, db);
       if (hold && hold.status === "HELD" && !hold.handed_over_at) startCheckingWindow(db, hold, "ADMIN");
     }
-    if (input.status === "REJECTED" || input.status === "CANCELLED") {
-      const reason = `${String(row.shop_name)} ${input.status === "REJECTED" ? "rejected" : "cancelled"} the order`;
-      db.prepare(
-        "UPDATE orders SET status = 'CANCELLED', payment_status = CASE WHEN payment_status = 'PAID' THEN 'REFUND_PENDING' ELSE payment_status END, cancelled_at = COALESCE(cancelled_at, ?), cancellation_reason = COALESCE(cancellation_reason, ?), updated_at = ? WHERE id = ?",
-      ).run(timestamp, reason, timestamp, String(row.order_id));
-      releaseReservations(String(row.order_id), db);
-      refundUnhandedHoldsTx(db, String(row.order_id), reason);
-    }
   })();
   rollupOrderStatus(String(row.order_id), db);
+  if (override) {
+    logAudit(
+      {
+        actorId: actor.id,
+        actorRole: "ADMIN",
+        action: "hold.handover_overridden",
+        entityType: "seller_order",
+        entityId: input.sellerOrderId,
+        metadata: { via: "seller_order_status", reason: input.note?.trim() ?? "" },
+      },
+      db,
+    );
+  }
 
   logAudit(
     {
@@ -809,12 +852,16 @@ export function rollupOrderStatus(orderId: string, db: Db = getDb()): void {
   if (!order) return;
   if (!["PAID", "PROCESSING", "SHIPPED", "DELIVERED"].includes(order.status)) return;
 
+  // A Winger's part that was cancelled or rejected no longer counts towards the
+  // order's progress; the order moves on with the parts that are left.
   const sellerOrders = db
-    .prepare("SELECT status FROM seller_orders WHERE order_id = ?")
+    .prepare("SELECT status FROM seller_orders WHERE order_id = ? AND status NOT IN ('CANCELLED','REJECTED')")
     .all(orderId) as { status: SellerOrderStatus }[];
+  if (sellerOrders.length === 0) return;
   const deliveries = db
     .prepare(
-      `SELECT d.status FROM deliveries d JOIN seller_orders so ON so.id = d.seller_order_id WHERE so.order_id = ?`,
+      `SELECT d.status FROM deliveries d JOIN seller_orders so ON so.id = d.seller_order_id
+        WHERE so.order_id = ? AND so.status NOT IN ('CANCELLED','REJECTED')`,
     )
     .all(orderId) as { status: string }[];
 

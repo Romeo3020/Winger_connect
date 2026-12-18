@@ -26,6 +26,7 @@ Copy `.env.example` to the platform's secret store. Required for production:
 | `JOBS_SECRET` | 32+ random characters; sent as `x-jobs-secret` by the scheduler. The development default is refused in production |
 | `CLIENT_IP_HEADER` | Header your proxy sets to the real client IP (e.g. `x-real-ip`, `cf-connecting-ip`). Empty = last `X-Forwarded-For` entry. Rate limits depend on this |
 | `PAYMENT_PROVIDER`, `PAYMENT_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_CHECKOUT_BASE_URL` | Only when D-03 is approved. Unset = checkout stays unconfigured and honest |
+| `MANUAL_RECONCILIATION_ENABLED` | Default `false`. Turns on admin manual payment reconciliation for testing only; it stays off in production whatever the value |
 | `NOTIFICATION_PROVIDER`, `NOTIFICATION_FROM_EMAIL` | Only when D-11 is approved |
 | `DEMO_DATA_ENABLED=false` | Must be false for real users. When unset it is off in production and on elsewhere |
 | `DEV_PAYMENT_SIMULATION=false` | The simulator is refused entirely in production |

@@ -5,6 +5,7 @@ import { requirePageStaff } from "@/lib/page-auth";
 import { getOrderForActor } from "@/lib/modules/orders";
 import { getOrderPayment } from "@/lib/modules/payments";
 import { formatMoney } from "@/lib/money";
+import { paymentProviderStatus } from "@/lib/providers/payment";
 import { ReconcileForm } from "@/components/admin/AdminTools";
 import { Badge, StatusPill, formatDateTime } from "@/components/ui";
 
@@ -30,7 +31,9 @@ export default async function AdminOrdersPage({
     .all(...(status ? [status] : [])) as Record<string, unknown>[];
 
   const filters = ["", "PENDING_PAYMENT", "PAID", "PROCESSING", "DELIVERED", "CANCELLED", "EXPIRED"];
-  const canReconcile = staff.roles.includes("ADMIN");
+  // Marking an order paid by hand is only for test data, never real orders.
+  const manualReconciliation = paymentProviderStatus().manualReconciliation;
+  const canReconcile = staff.roles.includes("ADMIN") && manualReconciliation;
 
   return (
     <div className="stack" style={{ gap: "1rem" }}>

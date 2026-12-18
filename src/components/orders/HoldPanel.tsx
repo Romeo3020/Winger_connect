@@ -16,6 +16,7 @@ export function HoldPanel({
   handoverCode,
   handoverLocked,
   canConfirm,
+  handedOver,
   canDispute,
   disputeText,
 }: {
@@ -24,11 +25,14 @@ export function HoldPanel({
   handoverCode: string | null;
   handoverLocked: boolean;
   canConfirm: boolean;
+  /** True once the handover is recorded. Before that, paying needs an extra warning. */
+  handedOver: boolean;
   canDispute: boolean;
   disputeText: string | null;
 }) {
   const { run, submitting, error } = useSubmit();
   const [reporting, setReporting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState(DISPUTE_REASONS[0].value);
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -98,19 +102,52 @@ export function HoldPanel({
         </p>
       ) : null}
 
-      {canConfirm || canDispute ? (
-        <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
-          {canConfirm ? (
+      {confirming ? (
+        <div className="stack" style={{ gap: "0.5rem" }}>
+          <div className="alert alert-warn" role="alert">
+            <span>
+              {handedOver
+                ? "Paying the Winger is final. You cannot report a problem with these items after this."
+                : "You have not received these items yet. If you pay the Winger now, the money is released straight away and cannot be held again. Only do this if the items are already in your hands."}
+            </span>
+          </div>
+          <div className="row" style={{ gap: "0.4rem", flexWrap: "wrap" }}>
             <button
               className="btn btn-primary btn-sm"
               disabled={busy}
-              onClick={() => run(`/api/v1/seller-orders/${sellerOrderId}/buyer`, { body: { action: "confirm" } })}
+              onClick={async () => {
+                const result = await run(`/api/v1/seller-orders/${sellerOrderId}/buyer`, {
+                  body: { action: "confirm", early: !handedOver },
+                });
+                if (result) setConfirming(false);
+              }}
             >
-              It&apos;s right, pay the Winger
+              {submitting ? "Paying…" : "Yes, pay the Winger now"}
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setConfirming(false)}>
+              Back
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {(canConfirm || canDispute) && !confirming ? (
+        <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
+          {canConfirm ? (
+            <button
+              className={handedOver ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"}
+              disabled={busy}
+              type="button"
+              onClick={() => {
+                setReporting(false);
+                setConfirming(true);
+              }}
+            >
+              {handedOver ? "It’s right, pay the Winger" : "I already have the items"}
             </button>
           ) : null}
           {canDispute && !reporting ? (
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setReporting(true)}>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setConfirming(false); setReporting(true); }}>
               Report a problem
             </button>
           ) : null}

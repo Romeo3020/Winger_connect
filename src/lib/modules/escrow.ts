@@ -3,7 +3,7 @@ import { addHours, getDb, newId, nowIso, type Db } from "@/lib/db";
 import { safeEqual } from "@/lib/crypto";
 import { errors } from "@/lib/errors";
 import type { Actor } from "@/lib/auth/session";
-import { hasRole } from "@/lib/auth/guards";
+import { hasRole, requireAdminTwoFactor } from "@/lib/auth/guards";
 import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
 import {
@@ -184,8 +184,9 @@ export function startCheckingWindow(
 function recordHandover(
   db: Db,
   hold: HoldRow,
-  method: "CODE" | "BUYER_CONFIRMED",
+  method: "CODE" | "BUYER_CONFIRMED" | "ADMIN",
   actor: Actor,
+  note?: string,
 ): string {
   const timestamp = nowIso();
   const releaseAfter = startCheckingWindow(db, hold, method);
@@ -210,7 +211,11 @@ function recordHandover(
       delivery.id,
       actor.id,
       hasRole(actor, "ADMIN") ? "ADMIN" : "MANUAL",
-      method === "CODE" ? "Handover confirmed with the buyer's code" : "Buyer confirmed they received it",
+      method === "CODE"
+        ? "Handover confirmed with the buyer's code"
+        : method === "ADMIN"
+          ? `Handover confirmed by support: ${note ?? ""}`.slice(0, 500)
+          : "Buyer confirmed they received it",
       timestamp,
     );
   }
@@ -220,10 +225,22 @@ function recordHandover(
 export const HANDOVER_REQUIRED_MESSAGE =
   "Ask the buyer for their 4-digit handover code and enter it on this order. It is marked delivered once the code is confirmed.";
 
-/** True when a non-admin may not mark this seller order delivered or collected. */
+/**
+ * True when this seller order may not simply be marked delivered or collected:
+ * money is still held (or disputed) and no handover was recorded.
+ */
 export function handoverRequired(sellerOrderId: string, db: Db = getDb()): boolean {
   const hold = getHoldBySellerOrder(sellerOrderId, db);
-  return Boolean(hold && hold.status === "HELD" && !hold.handed_over_at);
+  return Boolean(hold && (hold.status === "HELD" || hold.status === "DISPUTED") && !hold.handed_over_at);
+}
+
+/** True when this courier account is the one assigned to the seller order's delivery. */
+export function isAssignedCourier(actor: Actor, sellerOrderId: string, db: Db = getDb()): boolean {
+  if (!hasRole(actor, "COURIER")) return false;
+  const delivery = db
+    .prepare("SELECT courier_user_id FROM deliveries WHERE seller_order_id = ?")
+    .get(sellerOrderId) as { courier_user_id: string | null } | undefined;
+  return Boolean(delivery?.courier_user_id && delivery.courier_user_id === actor.id);
 }
 
 export async function confirmHandover(
@@ -240,8 +257,10 @@ export async function confirmHandover(
     .get(input.sellerOrderId) as Record<string, unknown> | undefined;
   if (!row) throw errors.notFound("That seller order was not found.");
   const isAdmin = hasRole(actor, "ADMIN");
-  const isCourier = hasRole(actor, "COURIER");
-  if (!isAdmin && !isCourier && String(row.seller_user_id) !== actor.id) throw errors.forbidden();
+  const isSeller = String(row.seller_user_id) === actor.id;
+  if (!isAdmin && !isSeller && !isAssignedCourier(actor, input.sellerOrderId, db)) {
+    throw errors.forbidden("Only the Winger, the courier assigned to this delivery or support can enter the code.");
+  }
 
   const hold = getHoldBySellerOrder(input.sellerOrderId, db);
   if (!hold) throw errors.invalidState("This order has no payment hold.");
@@ -317,7 +336,15 @@ export async function confirmHandover(
  * The buyer says the item is right. If no handover was recorded yet, this also
  * records it. The hold is released straight away.
  */
-export async function buyerConfirm(actor: Actor, sellerOrderId: string, db: Db = getDb()): Promise<void> {
+export const EARLY_CONFIRM_MESSAGE =
+  "You have not received these items yet. Confirming now pays the Winger straight away, and the money cannot be held again. Confirm again only if you really have the items.";
+
+export async function buyerConfirm(
+  actor: Actor,
+  sellerOrderId: string,
+  db: Db = getDb(),
+  options: { early?: boolean } = {},
+): Promise<void> {
   const row = db
     .prepare(
       `SELECT so.status AS so_status, o.customer_id, o.order_number, w.user_id AS seller_user_id
@@ -336,10 +363,17 @@ export async function buyerConfirm(actor: Actor, sellerOrderId: string, db: Db =
   if (!["ACCEPTED", "READY", "FULFILLED"].includes(String(row.so_status))) {
     throw errors.invalidState("The Winger has not accepted this order yet.");
   }
+  // Before a handover is recorded the buyer must confirm a second time that
+  // they really have the items, because the release cannot be undone.
+  if (!hold.handed_over_at && options.early !== true) {
+    throw errors.invalidState(EARLY_CONFIRM_MESSAGE);
+  }
 
   db.transaction(() => {
     if (!hold.handed_over_at) recordHandover(db, hold, "BUYER_CONFIRMED", actor);
-    releaseHoldTx(db, hold.id, "Buyer confirmed the items are right");
+    if (!releaseHoldTx(db, hold.id, "Buyer confirmed the items are right")) {
+      throw errors.invalidState("The money for this order has already been settled.");
+    }
   })();
   rollupOrderStatus(hold.order_id, db);
   completeOrderIfSettled(hold.order_id, db);
@@ -351,7 +385,7 @@ export async function buyerConfirm(actor: Actor, sellerOrderId: string, db: Db =
       action: "hold.buyer_confirmed",
       entityType: "seller_order",
       entityId: sellerOrderId,
-      metadata: { holdId: hold.id },
+      metadata: { holdId: hold.id, beforeHandover: !hold.handed_over_at },
     },
     db,
   );
@@ -409,20 +443,25 @@ function insertPayout(db: Db, hold: HoldRow, amountMinor: number): void {
 
 function insertRefund(db: Db, hold: HoldRow, amountMinor: number, reason: string): void {
   const timestamp = nowIso();
+  // The payment that paid this order: a late second payment on the same order
+  // is excluded, because it has its own LATE_PAYMENT refund.
   const payment = db
     .prepare(
-      `SELECT id FROM payments WHERE order_id = ? AND status IN ('SUCCEEDED','REFUND_PENDING','PARTIALLY_REFUNDED')
-        ORDER BY paid_at DESC LIMIT 1`,
+      `SELECT p.id, p.payer_msisdn FROM payments p
+        WHERE p.order_id = ? AND p.status IN ('SUCCEEDED','REFUND_PENDING','PARTIALLY_REFUNDED','REFUNDED')
+          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.payment_id = p.id AND r.kind = 'LATE_PAYMENT')
+        ORDER BY p.paid_at DESC LIMIT 1`,
     )
-    .get(hold.order_id) as { id: string } | undefined;
+    .get(hold.order_id) as { id: string; payer_msisdn: string | null } | undefined;
   db.prepare(
-    `INSERT INTO refunds (id, hold_id, order_id, payment_id, amount_minor, currency, reason, status, created_at, updated_at, completed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO refunds (id, kind, hold_id, order_id, payment_id, msisdn, amount_minor, currency, reason, status, created_at, updated_at, completed_at)
+     VALUES (?, 'HOLD', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     newId(),
     hold.id,
     hold.order_id,
     payment?.id ?? null,
+    payment?.payer_msisdn ?? null,
     amountMinor,
     hold.currency,
     reason,
@@ -431,6 +470,42 @@ function insertRefund(db: Db, hold: HoldRow, amountMinor: number, reason: string
     timestamp,
     amountMinor === 0 ? timestamp : null,
   );
+}
+
+/**
+ * A payment that was confirmed after its order had closed (expired, cancelled
+ * or already paid by another payment). The whole payment is queued to go back
+ * to the buyer, once: a repeated confirmation finds the existing row. Returns
+ * the refund id, or null if the payment is unknown.
+ */
+export function queueLatePaymentRefundTx(db: Db, paymentId: string, reason: string): string | null {
+  const payment = db
+    .prepare("SELECT id, order_id, amount_minor, currency, payer_msisdn FROM payments WHERE id = ?")
+    .get(paymentId) as
+    | { id: string; order_id: string; amount_minor: number; currency: string; payer_msisdn: string | null }
+    | undefined;
+  if (!payment) return null;
+  const existing = db
+    .prepare("SELECT id FROM refunds WHERE payment_id = ? AND kind = 'LATE_PAYMENT'")
+    .get(paymentId) as { id: string } | undefined;
+  if (existing) return existing.id;
+  const id = newId();
+  const timestamp = nowIso();
+  db.prepare(
+    `INSERT INTO refunds (id, kind, hold_id, order_id, payment_id, msisdn, amount_minor, currency, reason, status, created_at, updated_at)
+     VALUES (?, 'LATE_PAYMENT', NULL, ?, ?, ?, ?, ?, ?, 'QUEUED', ?, ?)`,
+  ).run(
+    id,
+    payment.order_id,
+    payment.id,
+    payment.payer_msisdn,
+    payment.amount_minor,
+    payment.currency,
+    reason.slice(0, 300),
+    timestamp,
+    timestamp,
+  );
+  return id;
 }
 
 /** Pays the Winger the hold less the platform fee. Returns false if already settled. */
@@ -511,6 +586,126 @@ export function refundUnhandedHoldsTx(db: Db, orderId: string, reason: string): 
   return refunded;
 }
 
+/**
+ * Cancels one Winger's part of an order (the Winger rejected it, did not accept
+ * in time, or cancelled it). Only that Winger's hold goes back to the buyer;
+ * other Wingers on the order carry on. When no part is left, the whole order
+ * is cancelled. Runs inside the caller's transaction. Returns null if the
+ * seller order was not in a state that can be cancelled.
+ */
+export function cancelSellerOrderTx(
+  db: Db,
+  sellerOrderId: string,
+  status: "CANCELLED" | "REJECTED",
+  reason: string,
+): { refunded: boolean; orderCancelled: boolean } | null {
+  const sellerOrder = db.prepare("SELECT order_id FROM seller_orders WHERE id = ?").get(sellerOrderId) as
+    | { order_id: string }
+    | undefined;
+  if (!sellerOrder) return null;
+  const timestamp = nowIso();
+  const changed = db
+    .prepare(
+      `UPDATE seller_orders SET status = ?, updated_at = ?
+        WHERE id = ? AND status IN ('AWAITING_SELLER_ACCEPTANCE','ACCEPTED','READY')`,
+    )
+    .run(status, timestamp, sellerOrderId).changes;
+  if (changed === 0) return null;
+  db.prepare(
+    `UPDATE deliveries SET status = 'CANCELLED', updated_at = ?
+      WHERE seller_order_id = ? AND status IN ('AWAITING_ASSIGNMENT','BOOKED','FAILED_ATTEMPT')`,
+  ).run(timestamp, sellerOrderId);
+
+  const hold = getHoldBySellerOrder(sellerOrderId, db);
+  const refunded = Boolean(hold && !hold.handed_over_at && refundHoldTx(db, hold.id, reason));
+  if (refunded) {
+    db.prepare(
+      "UPDATE orders SET payment_status = 'REFUND_PENDING', updated_at = ? WHERE id = ? AND payment_status = 'PAID'",
+    ).run(timestamp, sellerOrder.order_id);
+  }
+  const remaining = (
+    db
+      .prepare("SELECT COUNT(*) AS c FROM seller_orders WHERE order_id = ? AND status NOT IN ('CANCELLED','REJECTED')")
+      .get(sellerOrder.order_id) as { c: number }
+  ).c;
+  let orderCancelled = false;
+  if (remaining === 0) {
+    orderCancelled =
+      db
+        .prepare(
+          `UPDATE orders SET status = 'CANCELLED', cancelled_at = COALESCE(cancelled_at, ?), cancellation_reason = COALESCE(cancellation_reason, ?), updated_at = ?
+            WHERE id = ? AND status IN ('PAID','PROCESSING','SHIPPED')`,
+        )
+        .run(timestamp, reason, timestamp, sellerOrder.order_id).changes > 0;
+    if (orderCancelled) releaseReservations(sellerOrder.order_id, db);
+  }
+  return { refunded, orderCancelled };
+}
+
+/**
+ * Support records the handover when the buyer's code cannot be used (for
+ * example it is locked after too many wrong tries). Needs two-factor sign-in
+ * and a written reason, and starts the normal checking window.
+ */
+export async function adminConfirmHandover(
+  actor: Actor,
+  input: { sellerOrderId: string; reason: string },
+  db: Db = getDb(),
+): Promise<{ releaseAfter: string }> {
+  requireAdminTwoFactor(actor);
+  const reason = input.reason.trim();
+  if (reason.length < 10) {
+    throw errors.validation("Record how the handover was checked, in at least 10 characters.", {
+      reason: "Say how you know the buyer has the items.",
+    });
+  }
+  const row = db
+    .prepare(
+      `SELECT so.status AS so_status, o.customer_id, o.order_number, w.user_id AS seller_user_id
+         FROM seller_orders so JOIN orders o ON o.id = so.order_id
+         JOIN winger_profiles w ON w.id = so.winger_id WHERE so.id = ?`,
+    )
+    .get(input.sellerOrderId) as Record<string, unknown> | undefined;
+  if (!row) throw errors.notFound("That seller order was not found.");
+  const hold = getHoldBySellerOrder(input.sellerOrderId, db);
+  if (!hold) throw errors.invalidState("This order has no payment hold.");
+  if (hold.status !== "HELD" || hold.handed_over_at) {
+    throw errors.invalidState("The handover for this order is already recorded or the money is settled.");
+  }
+  if (!["ACCEPTED", "READY"].includes(String(row.so_status))) {
+    throw errors.invalidState("The Winger has not accepted this order, so it cannot be handed over.");
+  }
+  let releaseAfter = "";
+  db.transaction(() => {
+    releaseAfter = recordHandover(db, hold, "ADMIN", actor, reason);
+  })();
+  rollupOrderStatus(hold.order_id, db);
+  logAudit(
+    {
+      actorId: actor.id,
+      actorRole: "ADMIN",
+      action: "hold.handover_confirmed_by_admin",
+      entityType: "seller_order",
+      entityId: input.sellerOrderId,
+      metadata: { holdId: hold.id, reason, wrongCodeAttempts: hold.handover_attempts, releaseAfter },
+    },
+    db,
+  );
+  for (const userId of [String(row.customer_id), String(row.seller_user_id)]) {
+    await notifySafely(
+      {
+        userId,
+        channel: "IN_APP",
+        templateKey: "hold.handover_confirmed",
+        subject: `Handover recorded for order ${String(row.order_number)}`,
+        body: "Support recorded that the buyer has the items. The payment stays held while the buyer checks them, and the buyer can still report a problem before the checking time ends.",
+      },
+      db,
+    );
+  }
+  return { releaseAfter };
+}
+
 /** Marks the order completed once it is delivered and every hold is settled. */
 export function completeOrderIfSettled(orderId: string, db: Db = getDb()): boolean {
   const order = db.prepare("SELECT status FROM orders WHERE id = ?").get(orderId) as { status: string } | undefined;
@@ -542,50 +737,69 @@ export function releaseHandedOverHolds(orderId: string, reason: string, db: Db =
 // ---------------------------------------------------------------------------
 
 /**
- * Wingers who do not accept a paid order in time: the order is cancelled and
- * the buyer refunded in full.
+ * A Winger who does not accept a paid order in time: that Winger's part of the
+ * order is cancelled and its hold refunded. Other Wingers on the same order
+ * carry on; the order is cancelled only when no part is left. Returns the
+ * number of seller orders cancelled.
  */
 export function runAcceptanceTimeouts(db: Db = getDb(), now: Date = new Date()): number {
   const hours = getNumberSetting("hold.seller_accept_hours", db) || 24;
   const cutoff = new Date(now.getTime() - hours * 3_600_000).toISOString();
   const late = db
     .prepare(
-      `SELECT DISTINCT so.order_id, o.customer_id, o.order_number
+      `SELECT so.id AS seller_order_id, so.order_id, o.customer_id, o.order_number, w.user_id AS seller_user_id, w.shop_name
          FROM seller_orders so JOIN orders o ON o.id = so.order_id
+         JOIN winger_profiles w ON w.id = so.winger_id
         WHERE so.status = 'AWAITING_SELLER_ACCEPTANCE'
-          AND o.status IN ('PAID','PROCESSING') AND o.paid_at IS NOT NULL AND o.paid_at <= ?`,
+          AND o.status IN ('PAID','PROCESSING','SHIPPED') AND o.paid_at IS NOT NULL AND o.paid_at <= ?`,
     )
-    .all(cutoff) as { order_id: string; customer_id: string; order_number: string }[];
+    .all(cutoff) as {
+    seller_order_id: string;
+    order_id: string;
+    customer_id: string;
+    order_number: string;
+    seller_user_id: string;
+    shop_name: string;
+  }[];
 
   let cancelled = 0;
-  for (const order of late) {
-    const reason = `A Winger did not accept the order within ${hours} hours`;
-    const timestamp = now.toISOString();
-    const done = db.transaction(() => {
-      const changed = db
-        .prepare(
-          `UPDATE orders SET status = 'CANCELLED', payment_status = 'REFUND_PENDING', cancelled_at = ?, cancellation_reason = ?, updated_at = ?
-            WHERE id = ? AND status IN ('PAID','PROCESSING')`,
-        )
-        .run(timestamp, reason, timestamp, order.order_id).changes;
-      if (changed === 0) return false;
-      refundUnhandedHoldsTx(db, order.order_id, reason);
-      releaseReservations(order.order_id, db);
-      return true;
-    })();
-    if (!done) continue;
+  for (const part of late) {
+    const reason = `${part.shop_name} did not accept the order within ${hours} hours`;
+    const result = db.transaction(() => cancelSellerOrderTx(db, part.seller_order_id, "CANCELLED", reason))();
+    if (!result) continue;
     cancelled += 1;
+    rollupOrderStatus(part.order_id, db);
     logAudit(
-      { action: "order.acceptance_timeout", entityType: "order", entityId: order.order_id, metadata: { hours } },
+      {
+        action: "seller_order.acceptance_timeout",
+        entityType: "seller_order",
+        entityId: part.seller_order_id,
+        metadata: { hours, orderId: part.order_id, refunded: result.refunded, orderCancelled: result.orderCancelled },
+      },
+      db,
+    );
+    if (result.orderCancelled) {
+      logAudit({ action: "order.acceptance_timeout", entityType: "order", entityId: part.order_id, metadata: { hours } }, db);
+    }
+    void notifySafely(
+      {
+        userId: part.customer_id,
+        channel: "IN_APP",
+        templateKey: "order.acceptance_timeout",
+        subject: result.orderCancelled ? "Order cancelled and refunded" : "Part of your order was cancelled",
+        body: result.orderCancelled
+          ? `${part.shop_name} did not accept order ${part.order_number} in time, so it was cancelled. Your money is being returned to you.`
+          : `${part.shop_name} did not accept their part of order ${part.order_number} in time. The money for their items is being returned to you; the rest of your order carries on.`,
+      },
       db,
     );
     void notifySafely(
       {
-        userId: order.customer_id,
+        userId: part.seller_user_id,
         channel: "IN_APP",
-        templateKey: "order.acceptance_timeout",
-        subject: "Order cancelled and refunded",
-        body: `A Winger did not accept order ${order.order_number} in time, so it was cancelled. Your money is being returned to you.`,
+        templateKey: "seller_order.acceptance_timeout",
+        subject: `Order ${part.order_number} was cancelled`,
+        body: `The order was not accepted within ${hours} hours, so it was cancelled and the buyer refunded.`,
       },
       db,
     );
@@ -641,12 +855,15 @@ function devSimulationActive(): boolean {
   return status.devSimulation && !status.configured;
 }
 
-function markTransferFailed(db: Db, table: "payouts" | "refunds", id: string, reason: string): void {
-  db.prepare(`UPDATE ${table} SET status = 'FAILED', failure_reason = ?, updated_at = ? WHERE id = ?`).run(
-    reason,
-    nowIso(),
-    id,
-  );
+/**
+ * Marks a transfer failed on the send path. Only a row still SENT changes, so a
+ * success webhook that arrived while the send call was running is never undone.
+ */
+function markTransferFailed(db: Db, table: "payouts" | "refunds", id: string, reason: string): boolean {
+  const changed = db
+    .prepare(`UPDATE ${table} SET status = 'FAILED', failure_reason = ?, updated_at = ? WHERE id = ? AND status = 'SENT'`)
+    .run(reason, nowIso(), id).changes;
+  if (changed === 0) return false;
   logAudit(
     {
       action: table === "payouts" ? "payout.failed" : "refund.failed",
@@ -656,6 +873,7 @@ function markTransferFailed(db: Db, table: "payouts" | "refunds", id: string, re
     },
     db,
   );
+  return true;
 }
 
 /**
@@ -764,7 +982,7 @@ export async function sendQueuedMoney(db: Db = getDb()): Promise<{ sent: number;
         kind: "REFUND",
         amountMinor: Number(refund.amount_minor),
         currency: String(refund.currency),
-        msisdn: null,
+        msisdn: (refund.msisdn as string | null) ?? null,
         paymentReference: (refund.payment_reference as string | null) ?? null,
         idempotencyKey: id,
       });
@@ -783,13 +1001,32 @@ export async function sendQueuedMoney(db: Db = getDb()): Promise<{ sent: number;
   return result;
 }
 
-/** Sets the order's payment status once its refunds have all gone through. */
+/**
+ * Sets payment statuses once refunds have gone through. A returned late payment
+ * marks that payment refunded (and the order, only if the order is closed); hold
+ * refunds decide the order's own payment status.
+ */
 export function refreshOrderRefundStatus(orderId: string, db: Db = getDb()): void {
+  const late = db
+    .prepare("SELECT payment_id FROM refunds WHERE order_id = ? AND kind = 'LATE_PAYMENT' AND status = 'SUCCEEDED'")
+    .all(orderId) as { payment_id: string }[];
+  for (const refund of late) {
+    const changed = db
+      .prepare("UPDATE payments SET status = 'REFUNDED', updated_at = ? WHERE id = ? AND status = 'REFUND_PENDING'")
+      .run(nowIso(), refund.payment_id).changes;
+    if (changed > 0) {
+      db.prepare(
+        `UPDATE orders SET payment_status = 'REFUNDED', updated_at = ?
+          WHERE id = ? AND status IN ('EXPIRED','CANCELLED','REFUNDED') AND payment_status = 'REFUND_PENDING'
+            AND NOT EXISTS (SELECT 1 FROM refunds WHERE order_id = ? AND kind = 'HOLD' AND status <> 'SUCCEEDED')`,
+      ).run(nowIso(), orderId, orderId);
+    }
+  }
   const totals = db
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN status = 'SUCCEEDED' THEN amount_minor ELSE 0 END), 0) AS done,
               COUNT(*) AS total, SUM(CASE WHEN status = 'SUCCEEDED' THEN 1 ELSE 0 END) AS succeeded
-         FROM refunds WHERE order_id = ?`,
+         FROM refunds WHERE order_id = ? AND kind = 'HOLD'`,
     )
     .get(orderId) as { done: number; total: number; succeeded: number };
   if (totals.total === 0 || totals.succeeded !== totals.total) return;
@@ -837,6 +1074,14 @@ export function handleMoneyWebhook(
       )
       .run(newId(), providerName, event.eventId, event.eventType, kind, String(row.id), JSON.stringify(summary), nowIso());
 
+  const succeeded = event.eventType.endsWith(".succeeded");
+  // A success must say how much moved and in which currency, and both must
+  // match the row. A failure may leave them out, but if it gives them they
+  // must match too.
+  if (succeeded && (event.amountMinor === null || !event.currency)) {
+    record({ rejected: "amount or currency missing" });
+    throw errors.validation("A success webhook must include the amount and the currency.");
+  }
   if (event.amountMinor !== null && event.amountMinor !== Number(row.amount_minor)) {
     record({ rejected: "amount mismatch", expected: Number(row.amount_minor), received: event.amountMinor });
     throw errors.validation("Webhook amount does not match the recorded amount.");
@@ -846,7 +1091,6 @@ export function handleMoneyWebhook(
     throw errors.validation("Webhook currency does not match the recorded currency.");
   }
 
-  const succeeded = event.eventType.endsWith(".succeeded");
   let changed = 0;
   db.transaction(() => {
     record({ amount: event.amountMinor, currency: event.currency, reason: event.reason });
@@ -898,15 +1142,18 @@ export function retryTransfer(
     if (!account) throw errors.invalidState("This Winger has no approved payout number that is ready to use.");
     // The same payout id, and so the same provider reference, is reused: the
     // provider treats the retry as the same transfer.
-    db.prepare(
-      `UPDATE payouts SET status = 'QUEUED', payout_account_id = ?, msisdn = ?, failure_reason = NULL, updated_at = ?
-        WHERE id = ? AND status = 'FAILED'`,
-    ).run(account.id, account.msisdn, nowIso(), input.id);
+    const changed = db
+      .prepare(
+        `UPDATE payouts SET status = 'QUEUED', payout_account_id = ?, msisdn = ?, failure_reason = NULL, updated_at = ?
+          WHERE id = ? AND status = 'FAILED'`,
+      )
+      .run(account.id, account.msisdn, nowIso(), input.id).changes;
+    if (changed === 0) throw errors.conflict("This transfer was changed by someone else. Reload and check it.");
   } else {
-    db.prepare("UPDATE refunds SET status = 'QUEUED', failure_reason = NULL, updated_at = ? WHERE id = ? AND status = 'FAILED'").run(
-      nowIso(),
-      input.id,
-    );
+    const changed = db
+      .prepare("UPDATE refunds SET status = 'QUEUED', failure_reason = NULL, updated_at = ? WHERE id = ? AND status = 'FAILED'")
+      .run(nowIso(), input.id).changes;
+    if (changed === 0) throw errors.conflict("This transfer was changed by someone else. Reload and check it.");
   }
   logAudit(
     {
@@ -933,10 +1180,13 @@ export function markRefundedByHand(
   const row = db.prepare("SELECT * FROM refunds WHERE id = ?").get(input.refundId) as Record<string, unknown> | undefined;
   if (!row) throw errors.notFound();
   if (row.status !== "FAILED") throw errors.invalidState("Only a failed refund can be recorded as returned by hand.");
-  db.prepare(
-    `UPDATE refunds SET status = 'SUCCEEDED', provider = 'MANUAL', provider_reference = ?, failure_reason = NULL, completed_at = ?, updated_at = ?
-      WHERE id = ? AND status = 'FAILED'`,
-  ).run(`manual_${input.refundId}_${input.reference.trim()}`, nowIso(), nowIso(), input.refundId);
+  const changed = db
+    .prepare(
+      `UPDATE refunds SET status = 'SUCCEEDED', provider = 'MANUAL', provider_reference = ?, failure_reason = NULL, completed_at = ?, updated_at = ?
+        WHERE id = ? AND status = 'FAILED'`,
+    )
+    .run(`manual_${input.refundId}_${input.reference.trim()}`, nowIso(), nowIso(), input.refundId).changes;
+  if (changed === 0) throw errors.conflict("This refund was changed by someone else. Reload and check it.");
   refreshOrderRefundStatus(String(row.order_id), db);
   logAudit(
     {
@@ -1039,22 +1289,29 @@ export async function resolveDispute(
   const reason = `Dispute decided: ${input.outcome.toLowerCase()}`;
   let refundMinor = 0;
   let payoutMinor = 0;
+  const alreadyDecided = () => errors.conflict("This dispute was decided by someone else. Reload to see the decision.");
   db.transaction(() => {
+    // The dispute row is claimed first, so two admins deciding at once get one
+    // decision and one conflict, never two settlements.
+    const claimed = db
+      .prepare(
+        `UPDATE disputes SET status = 'RESOLVED', outcome = ?, decided_by = ?, decision_note = ?, decided_at = ?
+          WHERE id = ? AND status = 'OPEN'`,
+      )
+      .run(input.outcome, actor.id, note, nowIso(), input.disputeId).changes;
+    if (claimed === 0) throw alreadyDecided();
     if (input.outcome === "REFUND") {
-      refundHoldTx(db, hold.id, reason, ["DISPUTED"]);
+      if (!refundHoldTx(db, hold.id, reason, ["DISPUTED"])) throw alreadyDecided();
       refundMinor = hold.gross_minor;
     } else if (input.outcome === "RELEASE") {
-      releaseHoldTx(db, hold.id, reason, ["DISPUTED"]);
+      if (!releaseHoldTx(db, hold.id, reason, ["DISPUTED"])) throw alreadyDecided();
       payoutMinor = hold.gross_minor - hold.fee_minor;
     } else {
       const split = splitHoldTx(db, hold.id, Number(input.refundMinor), reason);
       refundMinor = Number(input.refundMinor);
       payoutMinor = split.payoutMinor;
     }
-    db.prepare(
-      `UPDATE disputes SET status = 'RESOLVED', outcome = ?, refund_minor = ?, decided_by = ?, decision_note = ?, decided_at = ?
-        WHERE id = ? AND status = 'OPEN'`,
-    ).run(input.outcome, refundMinor, actor.id, note, nowIso(), input.disputeId);
+    db.prepare("UPDATE disputes SET refund_minor = ? WHERE id = ?").run(refundMinor, input.disputeId);
     if (refundMinor > 0) {
       db.prepare(
         "UPDATE orders SET payment_status = 'REFUND_PENDING', updated_at = ? WHERE id = ? AND payment_status = 'PAID'",
@@ -1192,10 +1449,13 @@ export async function decidePayoutAccount(
   }
   const waitHours = getNumberSetting("payout.number_wait_hours", db) || 48;
   const usableAfter = input.approve ? addHours(waitHours) : null;
-  db.prepare(
-    `UPDATE payout_accounts SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, usable_after = ?
-      WHERE id = ? AND status = 'PENDING_APPROVAL'`,
-  ).run(input.approve ? "APPROVED" : "REJECTED", actor.id, nowIso(), note, usableAfter, input.accountId);
+  const changed = db
+    .prepare(
+      `UPDATE payout_accounts SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, usable_after = ?
+        WHERE id = ? AND status = 'PENDING_APPROVAL'`,
+    )
+    .run(input.approve ? "APPROVED" : "REJECTED", actor.id, nowIso(), note, usableAfter, input.accountId).changes;
+  if (changed === 0) throw errors.conflict("This payout number was decided by someone else. Reload and check it.");
   logAudit(
     {
       actorId: actor.id,
@@ -1398,6 +1658,27 @@ export interface AdminMoneyView {
   failedPayouts: { id: string; orderNumber: string; sellerName: string; amountMinor: number; reason: string | null; attempts: number }[];
   failedRefunds: { id: string; orderNumber: string; amountMinor: number; reason: string | null; attempts: number }[];
   waitingForNumber: { sellerName: string; count: number; amountMinor: number }[];
+  /** Holds whose handover code is locked after too many wrong tries. */
+  lockedHandovers: {
+    sellerOrderId: string;
+    orderNumber: string;
+    sellerName: string;
+    buyerName: string;
+    grossMinor: number;
+    currency: string;
+    attempts: number;
+  }[];
+  /** Every refund not yet confirmed, oldest first, including late payments. */
+  openRefunds: {
+    id: string;
+    kind: "HOLD" | "LATE_PAYMENT";
+    orderNumber: string;
+    amountMinor: number;
+    currency: string;
+    status: string;
+    reason: string;
+    createdAt: string;
+  }[];
   pendingAccounts: {
     id: string;
     sellerName: string;
@@ -1450,6 +1731,23 @@ export function getAdminMoney(db: Db = getDb()): AdminMoneyView {
          JOIN winger_profiles w ON w.id = p.winger_id WHERE p.status = 'AWAITING_ACCOUNT' GROUP BY w.id`,
     )
     .all() as Record<string, unknown>[];
+  const locked = db
+    .prepare(
+      `SELECT h.seller_order_id, h.gross_minor, h.currency, h.handover_attempts, o.order_number, w.shop_name, u.full_name AS buyer_name
+         FROM escrow_holds h JOIN orders o ON o.id = h.order_id JOIN winger_profiles w ON w.id = h.winger_id
+         JOIN users u ON u.id = o.customer_id JOIN seller_orders so ON so.id = h.seller_order_id
+        WHERE h.status = 'HELD' AND h.handed_over_at IS NULL AND h.handover_attempts >= ?
+          AND so.status IN ('ACCEPTED','READY')
+        ORDER BY h.updated_at`,
+    )
+    .all(MAX_HANDOVER_ATTEMPTS) as Record<string, unknown>[];
+  const openRefunds = db
+    .prepare(
+      `SELECT r.id, r.kind, r.amount_minor, r.currency, r.status, r.reason, r.created_at, o.order_number
+         FROM refunds r JOIN orders o ON o.id = r.order_id
+        WHERE r.status <> 'SUCCEEDED' ORDER BY r.created_at`,
+    )
+    .all() as Record<string, unknown>[];
   const accounts = db
     .prepare(
       `SELECT pa.*, w.shop_name, u.full_name AS legal_name FROM payout_accounts pa
@@ -1492,6 +1790,25 @@ export function getAdminMoney(db: Db = getDb()): AdminMoneyView {
       sellerName: String(w.shop_name),
       count: Number(w.count),
       amountMinor: Number(w.amount),
+    })),
+    lockedHandovers: locked.map((h) => ({
+      sellerOrderId: String(h.seller_order_id),
+      orderNumber: String(h.order_number),
+      sellerName: String(h.shop_name),
+      buyerName: String(h.buyer_name),
+      grossMinor: Number(h.gross_minor),
+      currency: String(h.currency),
+      attempts: Number(h.handover_attempts),
+    })),
+    openRefunds: openRefunds.map((r) => ({
+      id: String(r.id),
+      kind: String(r.kind) === "LATE_PAYMENT" ? ("LATE_PAYMENT" as const) : ("HOLD" as const),
+      orderNumber: String(r.order_number),
+      amountMinor: Number(r.amount_minor),
+      currency: String(r.currency),
+      status: String(r.status),
+      reason: String(r.reason),
+      createdAt: String(r.created_at),
     })),
     pendingAccounts: accounts.map((a) => ({
       id: String(a.id),

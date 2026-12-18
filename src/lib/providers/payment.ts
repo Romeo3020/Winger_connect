@@ -28,6 +28,8 @@ export interface NormalizedWebhookEvent {
   amountMinor: number | null;
   currency: string | null;
   reason: string | null;
+  /** The number the buyer paid from, when the provider reports it. Kept for refunds. */
+  payerMsisdn: string | null;
 }
 
 /**
@@ -41,6 +43,7 @@ export interface MoneyTransferInput {
   kind: "PAYOUT" | "REFUND";
   amountMinor: number;
   currency: string;
+  /** Payout: the Winger's approved number. Refund: the number the buyer paid from. */
   msisdn: string | null;
   paymentReference: string | null;
   idempotencyKey: string;
@@ -159,6 +162,7 @@ class HmacPaymentProvider implements PaymentProvider {
       amountMinor: typeof payload.amount === "number" ? payload.amount : null,
       currency: typeof payload.currency === "string" ? payload.currency : null,
       reason: typeof payload.reason === "string" ? payload.reason.slice(0, 300) : null,
+      payerMsisdn: typeof payload.msisdn === "string" ? payload.msisdn.slice(0, 20) : null,
     };
   }
 }
@@ -184,5 +188,6 @@ export function paymentProviderStatus() {
     provider: config.PAYMENT_PROVIDER,
     configured,
     devSimulation: config.DEV_PAYMENT_SIMULATION && config.NODE_ENV !== "production",
+    manualReconciliation: config.MANUAL_RECONCILIATION_ENABLED && config.NODE_ENV !== "production",
   };
 }
