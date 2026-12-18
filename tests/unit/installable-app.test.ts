@@ -38,9 +38,27 @@ describe("installable web app", () => {
     const sw = readFileSync(path.join(root, "public/sw.js"), "utf8");
     expect(sw).toContain('url.pathname.startsWith("/api/")) return;');
     expect(sw).toContain('if (request.method !== "GET") return;');
-    expect(sw).toContain('const OFFLINE_URL = "/offline"');
+    expect(sw).toContain('const OFFLINE_URL = "/offline.html"');
     // Only fingerprinted build files and icons go into the cache.
     expect(sw).toMatch(/_next\/static/);
     expect(sw).not.toMatch(/cache\.put\([^)]*api/);
+  });
+
+  it("precaches an offline page that needs no other file to show correctly", () => {
+    const sw = readFileSync(path.join(root, "public/sw.js"), "utf8");
+    expect(sw).toMatch(/const PRECACHE = \[OFFLINE_URL, "\/icons\/icon-192\.png"\]/);
+    expect(sw).toContain("cache.addAll(PRECACHE)");
+    // A slow network falls back to the offline page instead of hanging.
+    expect(sw).toMatch(/NAVIGATION_TIMEOUT_MS = \d+/);
+    expect(sw).toContain("fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS)");
+
+    const html = readFileSync(path.join(root, "public/offline.html"), "utf8");
+    expect(html).toContain("You are offline");
+    expect(html).toContain("<style>");
+    // No stylesheet, script or other file that might not be cached.
+    expect(html).not.toMatch(/<link[^>]+stylesheet/i);
+    expect(html).not.toMatch(/<script/i);
+    const assets = [...html.matchAll(/(?:src|href)="(\/[^"]*)"/g)].map((m) => m[1]);
+    for (const asset of assets) expect(["/", "/icons/icon-192.png"]).toContain(asset);
   });
 });

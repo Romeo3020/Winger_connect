@@ -146,8 +146,18 @@ own home-screen icon.
 
 - The manifest is generated from `src/app/manifest.ts`; icons live in `public/icons`.
 - `public/sw.js` is the service worker. It is registered in production builds only,
-  never caches `/api/` responses or uploaded files, and shows `/offline` when a page
-  cannot load. Bump `VERSION` in `sw.js` if you change its caching rules.
-- `/sw.js` is served with `Cache-Control: no-cache` (see `next.config.ts`) so updates
-  reach installed phones on the next visit.
+  never caches `/api/` responses or uploaded files, and shows `public/offline.html`
+  when a page cannot load or the network gives no answer within 10 seconds.
+- `public/offline.html` is a plain page with its styles inline, so it shows correctly
+  with no network even on the first visit. It may use only `/icons/icon-192.png`,
+  which the service worker caches at install.
+- Bump `VERSION` in `sw.js` whenever you change `sw.js`, `public/offline.html` or any
+  file in `public/icons`. Icons are not fingerprinted, so the new version is what makes
+  installed phones fetch the new copies.
+- `/sw.js` is served with `Cache-Control: no-cache, no-store, must-revalidate`
+  (see `next.config.ts`) so updates reach installed phones on the next visit.
+- The app opens in portrait (`orientation` in `src/app/manifest.ts`) because the
+  screens are designed for phones. Change it to `"any"` if tablets need to rotate.
+- If the app will not install, open the browser console on the phone: a failed
+  service worker registration is logged there.
 - iPhone users can add it from Safari's Share menu; Safari does not show an install prompt.

@@ -10,7 +10,7 @@ decided and implemented.
 
 | ID | Decision | Status | Implemented default | Where it lives |
 |---|---|---|---|---|
-| D-01 | Responsive web, PWA or native app for launch | DONE for V01 | Responsive web application (no PWA install prompt shipped). Native app not built. | Whole app |
+| D-01 | Responsive web, PWA or native app for launch | DONE for V01 | Installable web app (PWA): manifest, icons, production-only service worker with an offline page, and an Install app button where the browser allows it. Installing on a real Android and iPhone over HTTPS is still to be tested. Native app not built. | `src/app/manifest.ts`, `public/sw.js`, `public/offline.html` |
 | D-02 | Which product category and launch geography | OPEN | Seeded demo catalogue spans 6 craft categories across Arusha, Dar es Salaam and Mbeya. No real seller or region is live. | `scripts/seed.ts` |
 | D-03 | Payment provider / method | OPEN | `PAYMENT_PROVIDER=UNCONFIGURED`. Checkout creates `PENDING_PAYMENT` orders with a 15-minute reservation and charges nothing. A generic HMAC adapter exists for the selected provider; webhook signature + idempotency + amount checks are implemented and tested. | `src/lib/providers/payment.ts`, `src/lib/modules/payments.ts` |
 | D-04 | Seller payout, settlement, fees, chargebacks | OPEN | No payouts. Commission is recorded per seller order and defaults to 0 bps. Refund state can be set to `REFUND_PENDING`; no money moves automatically. | `src/lib/settings.ts`, `orders` module |
