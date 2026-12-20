@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Montserrat } from "next/font/google";
+import { Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 
-const display = Montserrat({
+const display = Fraunces({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
   style: ["normal", "italic"],
   variable: "--font-display-loaded",
   display: "swap",
+  axes: ["SOFT", "WONK"],
 });
 
 const sans = Manrope({
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
-    default: "Winger Connect - Connecting people. Building trust.",
+    default: "Winger Connect - Tanzanian craft marketplace",
     template: "%s | Winger Connect",
   },
   description:

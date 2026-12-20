@@ -13,14 +13,14 @@ export function SiteFooter() {
               <BrandMark />
               <span>
                 <Wordmark />
-                <small style={{ color: "rgba(245,248,252,0.5)" }}>{BRAND_TAGLINE}</small>
+                <small style={{ color: "rgba(247,242,231,0.5)" }}>{BRAND_TAGLINE}</small>
               </span>
             </Link>
             <p style={{ maxWidth: "34ch", marginTop: "0.8rem" }}>
               A marketplace built for independent Tanzanian Wingers, with verification
               that is reviewed by people - not auto-generated badges.
             </p>
-            <p className="tiny" style={{ color: "rgba(245,248,252,0.45)" }}>
+            <p className="tiny" style={{ color: "rgba(247,242,231,0.45)" }}>
               Version 01 pilot build · Prices in TZS
             </p>
           </div>

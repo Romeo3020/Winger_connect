@@ -42,7 +42,7 @@ export default async function SellerPage({ params }: { params: Promise<{ slug: s
                 <Badge tone="muted">
                   <PinIcon width={11} height={11} /> {seller.district}, {seller.region}
                 </Badge>
-                <span className="tiny" style={{ color: "rgba(245,248,252,0.6)" }}>
+                <span className="tiny" style={{ color: "rgba(247,242,231,0.6)" }}>
                   Since {formatDate(seller.createdAt)}
                 </span>
               </div>
@@ -52,7 +52,7 @@ export default async function SellerPage({ params }: { params: Promise<{ slug: s
                 <strong style={{ display: "block", fontSize: "1.5rem", fontFamily: "var(--font-display)" }}>
                   {stats.productCount}
                 </strong>
-                <span className="tiny" style={{ color: "rgba(245,248,252,0.6)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                <span className="tiny" style={{ color: "rgba(247,242,231,0.6)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
                   Listings
                 </span>
               </div>
@@ -60,13 +60,13 @@ export default async function SellerPage({ params }: { params: Promise<{ slug: s
                 <strong style={{ display: "block", fontSize: "1.5rem", fontFamily: "var(--font-display)" }}>
                   {stats.salesCount}
                 </strong>
-                <span className="tiny" style={{ color: "rgba(245,248,252,0.6)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                <span className="tiny" style={{ color: "rgba(247,242,231,0.6)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
                   Units sold
                 </span>
               </div>
               <div>
                 <Rating average={stats.ratingAverage} count={stats.ratingCount} />
-                <span className="tiny" style={{ display: "block", color: "rgba(245,248,252,0.6)" }}>
+                <span className="tiny" style={{ display: "block", color: "rgba(247,242,231,0.6)" }}>
                   Shop rating
                 </span>
               </div>

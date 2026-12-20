@@ -38,7 +38,7 @@ export function DashShell({
           <BrandMark size={30} />
           <span>
             <Wordmark />
-            <small style={{ display: "block", fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(245,248,252,0.45)" }}>
+            <small style={{ display: "block", fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(247,242,231,0.45)" }}>
               {variant === "admin" ? "Admin workspace" : "Winger workspace"}
             </small>
           </span>

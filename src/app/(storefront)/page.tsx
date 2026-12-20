@@ -55,7 +55,7 @@ export default async function LandingPage() {
               <Link className="btn btn-light btn-lg" href="/marketplace">
                 Browse the marketplace <ArrowRight width={16} height={16} />
               </Link>
-              <Link className="btn btn-outline btn-lg" href="/seller/onboarding" style={{ color: "var(--parchment)", borderColor: "rgba(245,248,252,0.35)" }}>
+              <Link className="btn btn-outline btn-lg" href="/seller/onboarding" style={{ color: "var(--parchment)", borderColor: "rgba(247,242,231,0.35)" }}>
                 Become a Winger
               </Link>
             </div>
@@ -147,7 +147,7 @@ export default async function LandingPage() {
                 className={`category-tile ${tones[index % tones.length]}`}
               >
                 <div className="row-between" style={{ alignItems: "flex-start" }}>
-                  <span className="tiny" style={{ color: "rgba(245,248,252,0.7)" }}>
+                  <span className="tiny" style={{ color: "rgba(247,242,231,0.7)" }}>
                     {category.productCount} listings
                   </span>
                   <ArrowRight width={16} height={16} />
@@ -239,13 +239,13 @@ export default async function LandingPage() {
                   <div key={step.title} className="row" style={{ alignItems: "flex-start", gap: "0.9rem" }}>
                     <span
                       className="brand-mark"
-                      style={{ flex: "0 0 auto", background: "rgba(245,248,252,0.1)", fontSize: "0.8rem" }}
+                      style={{ flex: "0 0 auto", background: "rgba(247,242,231,0.1)", fontSize: "0.8rem" }}
                     >
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     <div>
                       <strong style={{ color: "var(--white)" }}>{step.title}</strong>
-                      <p className="note" style={{ color: "rgba(245,248,252,0.66)", margin: "0.15rem 0 0" }}>
+                      <p className="note" style={{ color: "rgba(247,242,231,0.66)", margin: "0.15rem 0 0" }}>
                         {step.body}
                       </p>
                     </div>

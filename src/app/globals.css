@@ -1,29 +1,27 @@
 /* Winger Connect design system
-   Brand identity: Navy Blue #0B2D6B (trust) and Teal Green #00A88F (connection),
-   on a cool white canvas. Older token names (forest, parchment, clay, gold) are kept
-   so existing components pick up the brand colours without renaming.
-   Type: Montserrat (display, wordmark) + Manrope (interface). */
+   Editorial craft marketplace: parchment canvas, deep navy ink, teal accents.
+   Brand colours: Navy Blue #0B2D6B (--forest) and Teal Green #00A88F (--clay, --gold);
+   the token names are kept from the first version of the design.
+   Type: Fraunces (display) + Manrope (interface). */
 
 :root {
   --ink: #0b1f45;
   --ink-soft: #1b3566;
   --forest: #0b2d6b;
   --forest-deep: #071e4a;
-  --parchment: #f5f8fc;
-  --parchment-deep: #e8eef6;
-  --sand: #d5dfec;
+  --parchment: #f7f2e7;
+  --parchment-deep: #efe6d4;
+  --sand: #e3d6bd;
   --clay: #00a88f;
   --clay-deep: #00866f;
   --gold: #00a88f;
   --gold-soft: #bdebe2;
-  --muted: #5b6b82;
-  --muted-soft: #8a97ab;
-  --white: #ffffff;
+  --muted: #6d6a5f;
+  --muted-soft: #8d897c;
+  --white: #fffdf8;
   --danger: #a23b32;
   --success: #2f6b4f;
   --info: #2f5c78;
-  --navy: #0b2d6b;
-  --teal: #00a88f;
 
   --radius-xs: 6px;
   --radius-sm: 10px;
@@ -39,7 +37,7 @@
   --container: 1200px;
   --gutter: clamp(1rem, 2.5vw, 2.5rem);
 
-  --font-display: "Montserrat", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif;
   --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
 }
@@ -71,10 +69,11 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
-  font-weight: 700;
-  line-height: 1.1;
+  font-weight: 500;
+  line-height: 1.08;
   letter-spacing: -0.02em;
   margin: 0;
+  font-variation-settings: "SOFT" 20, "WONK" 1;
 }
 
 h1 {
@@ -242,7 +241,7 @@ textarea {
 
 .demo-banner {
   background: var(--forest-deep);
-  color: #dbe6f3;
+  color: #e9e2d0;
   font-size: 0.8rem;
   letter-spacing: 0.01em;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -266,7 +265,7 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(245, 248, 252, 0.92);
+  background: rgba(247, 242, 231, 0.92);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(11, 31, 69, 0.09);
 }
@@ -292,35 +291,25 @@ textarea {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: var(--navy);
+  background: radial-gradient(120% 120% at 20% 10%, #164a9e, var(--forest-deep));
   display: grid;
   place-items: center;
   color: var(--gold-soft);
   font-size: 0.95rem;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-  flex: 0 0 auto;
 }
+
 .brand-mark img {
   display: block;
   height: auto;
 }
 
+/* Wordmark: "Winger" keeps the surrounding text colour, "Connect" is brand teal. */
 .wordmark {
-  font-family: var(--font-display);
-  font-weight: 800;
-  letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.wordmark-winger {
-  color: var(--navy);
-}
 .wordmark-connect {
-  color: var(--teal);
-}
-.site-footer .wordmark-winger,
-.auth-aside .wordmark-winger,
-.app-brand .wordmark-winger {
-  color: var(--white);
+  color: var(--clay);
 }
 
 .brand small {
@@ -538,7 +527,7 @@ textarea {
 }
 .input::placeholder,
 .textarea::placeholder {
-  color: #9aa6b8;
+  color: #a8a294;
 }
 .input:focus,
 .select:focus,
@@ -659,7 +648,7 @@ textarea {
   color: var(--white);
 }
 .surface-dark .muted {
-  color: rgba(245, 248, 252, 0.7);
+  color: rgba(247, 242, 231, 0.7);
 }
 
 .divider {
@@ -702,7 +691,7 @@ textarea {
   color: #8a2b23;
 }
 .badge-muted {
-  background: rgba(91, 107, 130, 0.12);
+  background: rgba(109, 106, 95, 0.12);
   color: var(--muted);
 }
 .badge-demo {
@@ -824,7 +813,7 @@ textarea {
   height: 2.1rem;
   border-radius: 999px;
   border: 1px solid rgba(11, 31, 69, 0.16);
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 253, 248, 0.92);
   display: inline-grid;
   place-items: center;
   cursor: pointer;
@@ -887,7 +876,7 @@ textarea {
 }
 .hero-lede {
   max-width: 46ch;
-  color: rgba(245, 248, 252, 0.78);
+  color: rgba(247, 242, 231, 0.78);
   font-size: 1.02rem;
 }
 .hero-actions {
@@ -901,7 +890,7 @@ textarea {
   gap: clamp(1.2rem, 3vw, 2.5rem);
   margin-top: 2.5rem;
   padding-top: 1.6rem;
-  border-top: 1px solid rgba(245, 248, 252, 0.16);
+  border-top: 1px solid rgba(247, 242, 231, 0.16);
   flex-wrap: wrap;
 }
 .hero-stat strong {
@@ -915,14 +904,14 @@ textarea {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgba(245, 248, 252, 0.62);
+  color: rgba(247, 242, 231, 0.62);
 }
 
 .hero-search {
   display: flex;
   gap: 0.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(245, 248, 252, 0.2);
+  background: rgba(255, 253, 248, 0.08);
+  border: 1px solid rgba(247, 242, 231, 0.2);
   padding: 0.45rem;
   border-radius: var(--radius-pill);
   margin-top: 1.8rem;
@@ -938,7 +927,7 @@ textarea {
   font-size: 0.92rem;
 }
 .hero-search input::placeholder {
-  color: rgba(245, 248, 252, 0.55);
+  color: rgba(247, 242, 231, 0.55);
 }
 .hero-search input:focus {
   outline: none;
@@ -950,7 +939,7 @@ textarea {
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow-lg);
-  border: 1px solid rgba(245, 248, 252, 0.16);
+  border: 1px solid rgba(247, 242, 231, 0.16);
 }
 .hero-art img {
   width: 100%;
@@ -964,7 +953,7 @@ textarea {
   right: 1rem;
   background: rgba(6, 22, 52, 0.72);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(245, 248, 252, 0.18);
+  border: 1px solid rgba(247, 242, 231, 0.18);
   border-radius: var(--radius-sm);
   padding: 0.7rem 0.85rem;
   display: flex;
@@ -1009,7 +998,7 @@ textarea {
 }
 .category-tile span {
   font-size: 0.74rem;
-  color: rgba(245, 248, 252, 0.7);
+  color: rgba(247, 242, 231, 0.7);
 }
 .category-tile.tone-a {
   background: radial-gradient(120% 140% at 90% 0%, #2f7a5f, #103829);
@@ -1372,7 +1361,7 @@ table.data thead th {
   letter-spacing: 0.08em;
   color: var(--muted);
   padding: 0.7rem 0.9rem;
-  background: #eef3f9;
+  background: #f5f0e4;
   border-bottom: 1px solid rgba(11, 31, 69, 0.1);
   font-weight: 700;
   white-space: nowrap;
@@ -1386,7 +1375,7 @@ table.data tbody tr:last-child td {
   border-bottom: 0;
 }
 table.data tbody tr:hover {
-  background: #f8fafd;
+  background: #fbf8f0;
 }
 
 /* ---------- Dashboard shell ---------- */
@@ -1403,7 +1392,7 @@ table.data tbody tr:hover {
 }
 .app-sidebar {
   background: var(--forest-deep);
-  color: rgba(245, 248, 252, 0.78);
+  color: rgba(247, 242, 231, 0.78);
   padding: 1.25rem 1rem;
   display: flex;
   flex-direction: column;
@@ -1427,7 +1416,7 @@ table.data tbody tr:hover {
   font-family: var(--font-display);
   font-size: 1.05rem;
   padding: 0.4rem 0.5rem 1rem;
-  border-bottom: 1px solid rgba(245, 248, 252, 0.12);
+  border-bottom: 1px solid rgba(247, 242, 231, 0.12);
   margin-bottom: 0.6rem;
 }
 .app-nav-link {
@@ -1437,11 +1426,11 @@ table.data tbody tr:hover {
   padding: 0.55rem 0.7rem;
   border-radius: var(--radius-sm);
   font-size: 0.87rem;
-  color: rgba(245, 248, 252, 0.76);
+  color: rgba(247, 242, 231, 0.76);
   transition: background 140ms ease, color 140ms ease;
 }
 .app-nav-link:hover {
-  background: rgba(245, 248, 252, 0.08);
+  background: rgba(247, 242, 231, 0.08);
   color: var(--parchment);
 }
 .app-nav-link.is-active {
@@ -1453,7 +1442,7 @@ table.data tbody tr:hover {
   font-size: 0.65rem;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  color: rgba(245, 248, 252, 0.42);
+  color: rgba(247, 242, 231, 0.42);
   padding: 0.9rem 0.7rem 0.3rem;
   font-weight: 700;
 }
@@ -1522,7 +1511,7 @@ table.data tbody tr:hover {
 
 .site-footer {
   background: var(--forest-deep);
-  color: rgba(245, 248, 252, 0.68);
+  color: rgba(247, 242, 231, 0.68);
   margin-top: clamp(3rem, 6vw, 5rem);
   padding-block: clamp(2.5rem, 5vw, 4rem) 1.5rem;
   font-size: 0.86rem;
@@ -1560,7 +1549,7 @@ table.data tbody tr:hover {
   gap: 0.45rem;
 }
 .footer-bottom {
-  border-top: 1px solid rgba(245, 248, 252, 0.12);
+  border-top: 1px solid rgba(247, 242, 231, 0.12);
   margin-top: 2.5rem;
   padding-top: 1.2rem;
   display: flex;
@@ -1568,7 +1557,7 @@ table.data tbody tr:hover {
   gap: 1rem;
   flex-wrap: wrap;
   font-size: 0.76rem;
-  color: rgba(245, 248, 252, 0.5);
+  color: rgba(247, 242, 231, 0.5);
 }
 
 /* ---------- Auth ---------- */
@@ -1642,7 +1631,7 @@ table.data tbody tr:hover {
   border-radius: var(--radius);
   padding: clamp(2rem, 5vw, 3rem);
   text-align: center;
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 253, 248, 0.6);
 }
 .empty-state h3 {
   margin-bottom: 0.4rem;
