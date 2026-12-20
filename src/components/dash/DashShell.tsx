@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/dash/LogoutButton";
 import { Badge } from "@/components/ui";
+import { BrandMark, Wordmark } from "@/components/site/Brand";
 
 export interface NavItem {
   href: string;
@@ -34,12 +35,10 @@ export function DashShell({
     <div className="app-shell">
       <aside className="app-sidebar">
         <Link href="/" className="app-brand">
-          <span className="brand-mark" aria-hidden style={{ width: 30, height: 30, fontSize: "0.8rem" }}>
-            W
-          </span>
+          <BrandMark size={30} />
           <span>
-            Winger Connect
-            <small style={{ display: "block", fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(247,242,231,0.45)" }}>
+            <Wordmark />
+            <small style={{ display: "block", fontSize: "0.6rem", letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(245,248,252,0.45)" }}>
               {variant === "admin" ? "Admin workspace" : "Winger workspace"}
             </small>
           </span>

@@ -36,7 +36,7 @@ export function ReviewForm({ orderItemId, productTitle }: { orderItemId: string;
               width: "1.9rem",
               height: "1.9rem",
               color: value <= rating ? "var(--gold)" : "var(--muted-soft)",
-              borderColor: value <= rating ? "rgba(201,162,39,0.5)" : undefined,
+              borderColor: value <= rating ? "rgba(0,168,143,0.5)" : undefined,
             }}
             aria-label={`${value} star${value === 1 ? "" : "s"}`}
             aria-pressed={value <= rating}
