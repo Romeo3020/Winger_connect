@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 
 const display = Fraunces({
   subsets: ["latin"],
@@ -32,12 +33,23 @@ export const metadata: Metadata = {
     "Winger Connect is a marketplace for Tanzanian artisans, gemstone dealers and craft sellers. Browse by category, check seller verification and order with transparent pricing.",
   applicationName: "Winger Connect",
   formatDetection: { telephone: false },
+  // Installed-app behaviour: the manifest comes from src/app/manifest.ts.
+  appleWebApp: {
+    capable: true,
+    title: "Winger Connect",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
   themeColor: "#123a2e",
   width: "device-width",
   initialScale: 1,
+  // Lets the app draw under the phone's notch and gesture bar; CSS adds safe-area padding.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -45,6 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className={`${display.variable} ${sans.variable}`} style={{ "--font-display": "var(--font-display-loaded)", "--font-sans": "var(--font-sans-loaded)" } as React.CSSProperties}>
         {children}
+        <ServiceWorkerRegister />
       </body>
     </html>
   );
