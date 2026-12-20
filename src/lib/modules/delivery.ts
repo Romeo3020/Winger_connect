@@ -4,7 +4,14 @@ import type { Actor } from "@/lib/auth/session";
 import { hasRole } from "@/lib/auth/guards";
 import { logAudit } from "@/lib/audit";
 import { notifySafely } from "@/lib/providers/notifications";
-import { rollupOrderStatus } from "@/lib/modules/orders";
+import { assertHandoverOverrideAllowed, rollupOrderStatus } from "@/lib/modules/orders";
+import {
+  HANDOVER_REQUIRED_MESSAGE,
+  getHoldBySellerOrder,
+  handoverRequired,
+  isAssignedCourier,
+  startCheckingWindow,
+} from "@/lib/modules/escrow";
 
 export type DeliveryStatus =
   | "NOT_REQUIRED"
@@ -50,6 +57,8 @@ export async function updateDeliveryStatus(
     note?: string;
     courierName?: string;
     trackingRef?: string;
+    /** The courier account that may update this delivery and enter the code. */
+    courierUserId?: string;
   },
   db: Db = getDb(),
 ): Promise<void> {
@@ -68,8 +77,21 @@ export async function updateDeliveryStatus(
 
   const isAdmin = hasRole(actor, "ADMIN");
   const isOwnerSeller = String(delivery.seller_user_id) === actor.id;
-  const isCourier = hasRole(actor, "COURIER");
-  if (!isAdmin && !isOwnerSeller && !isCourier) throw errors.forbidden();
+  // A courier may act only on the delivery they are assigned to.
+  const isCourier = isAssignedCourier(actor, String(delivery.seller_order_id), db);
+  if (!isAdmin && !isOwnerSeller && !isCourier) {
+    throw errors.forbidden("Only the Winger, the courier assigned to this delivery or support can update it.");
+  }
+  if (input.courierUserId !== undefined) {
+    if (!isAdmin && !isOwnerSeller) throw errors.forbidden("Only the Winger or support can assign the courier.");
+    const courier = db
+      .prepare(
+        `SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id
+          WHERE u.id = ? AND ur.role = 'COURIER' AND u.status = 'ACTIVE'`,
+      )
+      .get(input.courierUserId);
+    if (!courier) throw errors.validation("That courier account was not found.", { courierUserId: "Choose an active courier." });
+  }
 
   const current = String(delivery.status) as DeliveryStatus;
   const allowed = TRANSITIONS[current] ?? [];
@@ -81,26 +103,39 @@ export async function updateDeliveryStatus(
   if (input.status === "BOOKED" && !input.courierName?.trim() && !delivery.courier_name) {
     throw errors.validation("Record the courier or rider name when booking a delivery.");
   }
+  // While the buyer's money is held, only the buyer's handover code (or the
+  // buyer's own confirmation) marks the items delivered. Admins may override.
+  const override = input.status === "DELIVERED" && handoverRequired(String(delivery.seller_order_id), db);
+  if (override) {
+    if (!isAdmin) throw errors.invalidState(HANDOVER_REQUIRED_MESSAGE);
+    assertHandoverOverrideAllowed(actor, String(delivery.seller_order_id), input.note, db);
+  }
 
   const timestamp = nowIso();
   db.transaction(() => {
-    db.prepare(
-      `UPDATE deliveries SET status = ?, courier_name = COALESCE(?, courier_name), tracking_ref = COALESCE(?, tracking_ref),
-         assigned_at = CASE WHEN ? = 'BOOKED' THEN ? ELSE assigned_at END,
-         delivered_at = CASE WHEN ? = 'DELIVERED' THEN ? ELSE delivered_at END,
-         updated_at = ?
-       WHERE id = ?`,
-    ).run(
-      input.status,
-      input.courierName?.trim() || null,
-      input.trackingRef?.trim() || null,
-      input.status,
-      timestamp,
-      input.status,
-      timestamp,
-      timestamp,
-      input.deliveryId,
-    );
+    const changed = db
+      .prepare(
+        `UPDATE deliveries SET status = ?, courier_name = COALESCE(?, courier_name), tracking_ref = COALESCE(?, tracking_ref),
+           courier_user_id = COALESCE(?, courier_user_id),
+           assigned_at = CASE WHEN ? = 'BOOKED' THEN ? ELSE assigned_at END,
+           delivered_at = CASE WHEN ? = 'DELIVERED' THEN ? ELSE delivered_at END,
+           updated_at = ?
+         WHERE id = ? AND status = ?`,
+      )
+      .run(
+        input.status,
+        input.courierName?.trim() || null,
+        input.trackingRef?.trim() || null,
+        input.courierUserId ?? null,
+        input.status,
+        timestamp,
+        input.status,
+        timestamp,
+        timestamp,
+        input.deliveryId,
+        current,
+      ).changes;
+    if (changed === 0) throw errors.conflict("This delivery was changed by someone else. Reload and check it.");
     db.prepare(
       `INSERT INTO delivery_events (id, delivery_id, status, actor_id, source, note, occurred_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -119,6 +154,8 @@ export async function updateDeliveryStatus(
         timestamp,
         String(delivery.seller_order_id),
       );
+      const hold = getHoldBySellerOrder(String(delivery.seller_order_id), db);
+      if (hold && hold.status === "HELD" && !hold.handed_over_at) startCheckingWindow(db, hold, "ADMIN");
     }
     if (["RETURN_TO_SELLER", "LOST", "DAMAGED"].includes(input.status)) {
       db.prepare("UPDATE seller_orders SET status = 'FULFILLED', updated_at = ? WHERE id = ?").run(
@@ -129,6 +166,20 @@ export async function updateDeliveryStatus(
   })();
 
   rollupOrderStatus(String(delivery.order_id), db);
+
+  if (override) {
+    logAudit(
+      {
+        actorId: actor.id,
+        actorRole: "ADMIN",
+        action: "hold.handover_overridden",
+        entityType: "seller_order",
+        entityId: String(delivery.seller_order_id),
+        metadata: { via: "delivery_status", deliveryId: input.deliveryId, reason: input.note?.trim() ?? "" },
+      },
+      db,
+    );
+  }
 
   logAudit(
     {

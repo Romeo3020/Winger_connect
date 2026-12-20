@@ -18,6 +18,15 @@ const rawSchema = z.object({
     .string()
     .default("false")
     .transform((v) => v === "true"),
+  /**
+   * Marking an order paid by hand (for example after a bank transfer). Off by
+   * default and always refused in production: real customer money must come
+   * through a licensed gateway's confirmed payment, never a typed reference.
+   */
+  MANUAL_RECONCILIATION_ENABLED: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
 
   NOTIFICATION_PROVIDER: z.string().default("UNCONFIGURED"),
   NOTIFICATION_FROM_EMAIL: z.string().default("no-reply@wingerconnect.local"),

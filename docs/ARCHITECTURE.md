@@ -131,6 +131,27 @@ IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED`, with `FAILED_ATTEMPT`, `CANCELLE
 `RETURN_TO_SELLER`, `LOST`, `DAMAGED`. Declared in `src/lib/modules/delivery.ts` and unit-tested
 for reachability, terminals and no self-loops.
 
+Payment hold (one per seller order, created when the order is paid; `src/lib/modules/escrow.ts`):
+
+```mermaid
+stateDiagram-v2
+  [*] --> HELD: order paid
+  HELD --> REFUNDED: not accepted in time / rejected / cancelled before handover
+  HELD --> HELD: handover code accepted (checking time starts)
+  HELD --> RELEASED: buyer taps "It's right" / checking time ends
+  HELD --> DISPUTED: buyer reports a problem during checking time
+  DISPUTED --> REFUNDED: admin decision
+  DISPUTED --> RELEASED: admin decision
+  DISPUTED --> SPLIT: admin decision
+```
+
+Release and refund write `payouts` / `refunds` rows (`QUEUED → SENT → SUCCEEDED | FAILED`) in the
+same transaction; a sender then hands them to the payment provider with a reference fixed by the
+row id, and only a signed webhook marks them SUCCEEDED. Payouts go only to an admin-approved
+mobile number after a 48-hour wait; until then they wait as `AWAITING_ACCOUNT`. Delivery cannot
+reach DELIVERED, and a pickup cannot be marked collected, without the buyer's 4-digit code
+(admins can override, and the override is audited).
+
 Payment: `INITIATED → PENDING → SUCCEEDED | FAILED | CANCELLED`, plus refund states. Only a
 verified webhook, an audited admin reconciliation, or the dev simulator (non-production, recorded
 with `signature_valid = 0`) can produce SUCCEEDED.
@@ -179,6 +200,9 @@ with `signature_valid = 0`) can produce SUCCEEDED.
 - No PostGIS radius search, no map picker (D-14, no maps provider).
 - No background worker process; the job endpoint must be scheduled by the host.
 - No S3/CDN adapter (interface is ready).
+- Payment hold phase 1: no live payment gateway, no two-person approval for large payouts, and
+  the Winger cannot see the buyer's report photos (private files are visible to the uploader and
+  staff only).
 - No notification delivery adapter (outbox only).
 - No database-enforced row-level security; isolation is enforced in the query layer and tested.
 - SQLite is single-writer; concurrent pilot load is fine, higher write volume should move to Postgres.

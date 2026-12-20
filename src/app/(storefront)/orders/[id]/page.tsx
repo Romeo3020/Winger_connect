@@ -8,6 +8,8 @@ import { formatMoney } from "@/lib/money";
 import { runtimeFlags } from "@/lib/settings";
 import { OrderActions } from "@/components/orders/OrderActions";
 import { ReviewForm } from "@/components/orders/ReviewForm";
+import { HoldPanel } from "@/components/orders/HoldPanel";
+import { holdSummary } from "@/components/orders/holdText";
 import { Badge, StatusPill, formatDateTime, formatDate } from "@/components/ui";
 import { CheckIcon, ShieldIcon } from "@/components/icons";
 
@@ -90,7 +92,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                             : step === "SHIPPED"
                               ? "Handed to delivery or ready for collection."
                               : step === "DELIVERED"
-                                ? "Marked delivered by the seller or courier."
+                                ? "Handed over with your code, or confirmed by you."
                                 : "Customer confirmed receipt."}
                     </p>
                   </div>
@@ -148,6 +150,25 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     </div>
                   ))}
                 </div>
+
+                {sellerOrder.hold ? (
+                  <HoldPanel
+                    sellerOrderId={sellerOrder.id}
+                    summary={holdSummary(sellerOrder.hold, "buyer")}
+                    handoverCode={sellerOrder.hold.handoverCode}
+                    handoverLocked={sellerOrder.hold.handoverLocked}
+                    canConfirm={sellerOrder.hold.canBuyerConfirm}
+                    handedOver={Boolean(sellerOrder.hold.handedOverAt)}
+                    canDispute={sellerOrder.hold.canDispute}
+                    disputeText={
+                      sellerOrder.hold.dispute
+                        ? sellerOrder.hold.dispute.status === "OPEN"
+                          ? `Your report: ${sellerOrder.hold.dispute.description}`
+                          : `Our decision: ${sellerOrder.hold.dispute.decisionNote ?? sellerOrder.hold.dispute.outcome ?? ""}`
+                        : null
+                    }
+                  />
+                ) : null}
 
                 {sellerOrder.delivery ? (
                   <div className="panel" style={{ padding: "0.8rem" }}>

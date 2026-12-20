@@ -20,6 +20,7 @@ const schema = z.object({
   note: z.string().max(300).optional(),
   courierName: z.string().max(120).optional(),
   trackingRef: z.string().max(120).optional(),
+  courierUserId: z.string().min(1).max(64).optional(),
 });
 
 export const PATCH = withApi<{ id: string }>(async ({ req, params, actor }) => {
