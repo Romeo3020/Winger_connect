@@ -20,6 +20,7 @@ export const POST = withApi(async ({ req, ip }) => {
       userId: result.userId,
       roles: result.roles,
       totpEnrollmentRequired: result.totpEnrollmentRequired ?? false,
+      ...(result.challenge ? { challenge: result.challenge } : {}),
     },
   };
 });

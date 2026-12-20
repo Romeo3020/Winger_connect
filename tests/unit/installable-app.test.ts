@@ -15,7 +15,7 @@ describe("installable web app", () => {
     expect(data.display).toBe("standalone");
     expect(data.start_url).toMatch(/^\//);
     expect(data.scope).toBe("/");
-    expect(data.theme_color).toBe("#123a2e");
+    expect(data.theme_color).toBe("#0b2d6b");
     expect(data.background_color).toBeTruthy();
   });
 

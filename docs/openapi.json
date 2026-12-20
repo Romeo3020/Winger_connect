@@ -658,6 +658,10 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "challenge": {
+                      "type": "string",
+                      "description": "Single-use, 5-minute proof of the password step; only with TOTP_REQUIRED"
                     }
                   }
                 }
@@ -981,7 +985,8 @@
                     "required": [
                       "action",
                       "userId",
-                      "code"
+                      "code",
+                      "challenge"
                     ],
                     "properties": {
                       "action": {
@@ -991,6 +996,9 @@
                         "type": "string"
                       },
                       "code": {
+                        "type": "string"
+                      },
+                      "challenge": {
                         "type": "string"
                       }
                     }

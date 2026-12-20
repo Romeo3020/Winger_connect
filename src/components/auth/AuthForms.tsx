@@ -10,6 +10,7 @@ type LoginResponse = {
   status: "SESSION_CREATED" | "TOTP_REQUIRED" | "TOTP_ENROLLMENT_REQUIRED" | "PHONE_VERIFICATION_REQUIRED";
   userId: string;
   roles: string[];
+  challenge?: string;
 };
 
 export function LoginForm({ next }: { next: string }) {
@@ -17,14 +18,14 @@ export function LoginForm({ next }: { next: string }) {
   const { run, submitting, error, fields } = useSubmit<LoginResponse>();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [challenge, setChallenge] = useState<{ userId: string } | null>(null);
+  const [challenge, setChallenge] = useState<{ userId: string; challenge: string } | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
 
   async function afterLogin(result: LoginResponse) {
-    if (result.status === "TOTP_REQUIRED") {
-      setChallenge({ userId: result.userId });
+    if (result.status === "TOTP_REQUIRED" && result.challenge) {
+      setChallenge({ userId: result.userId, challenge: result.challenge });
       return;
     }
     if (result.status === "TOTP_ENROLLMENT_REQUIRED") {
@@ -49,7 +50,7 @@ export function LoginForm({ next }: { next: string }) {
           setCodeError(null);
           try {
             await apiRequest("/api/v1/auth/2fa", {
-              body: { action: "login", userId: challenge.userId, code },
+              body: { action: "login", userId: challenge.userId, code, challenge: challenge.challenge },
             });
             router.push(next || "/");
             router.refresh();

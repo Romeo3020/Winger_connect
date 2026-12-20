@@ -37,6 +37,7 @@ export default async function SellerLayout({ children }: { children: React.React
           items: [
             { href: "/seller/verification", label: "Verification", icon: <ShieldIcon width={15} height={15} /> },
             { href: "/seller/onboarding", label: "Shop profile", icon: <FileIcon width={15} height={15} /> },
+            { href: "/seller/security", label: "Sign-in security", icon: <ShieldIcon width={15} height={15} /> },
           ],
         },
       ]}

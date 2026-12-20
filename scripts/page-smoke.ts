@@ -112,6 +112,7 @@ async function main() {
     { session: "seller", path: "/seller/verification", marker: "Verification" },
     { session: "seller", path: "/seller/reports", marker: "Reports" },
     { session: "seller", path: "/seller/payouts", marker: "Payout number" },
+    { session: "seller", path: "/seller/security", marker: "Two-step sign-in" },
     { session: "seller", path: "/seller/products/new", marker: "New listing" },
     { session: "admin", path: "/admin", marker: "Latest orders" },
     { session: "admin", path: "/admin/seller-applications", marker: "Shop" },

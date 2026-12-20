@@ -130,6 +130,7 @@ const paths: Record<string, Record<string, Op>> = {
           },
           userId: { type: "string" },
           roles: { type: "array", items: { type: "string" } },
+          challenge: { type: "string", description: "Single-use, 5-minute proof of the password step; only with TOTP_REQUIRED" },
         },
       },
     },
@@ -141,7 +142,7 @@ const paths: Record<string, Record<string, Op>> = {
       summary: "Complete a TOTP login challenge, start enrolment, or confirm enrolment",
       request: {
         oneOf: [
-          { type: "object", required: ["action", "userId", "code"], properties: { action: { const: "login" }, userId: { type: "string" }, code: { type: "string" } } },
+          { type: "object", required: ["action", "userId", "code", "challenge"], properties: { action: { const: "login" }, userId: { type: "string" }, code: { type: "string" }, challenge: { type: "string" } } },
           { type: "object", required: ["action"], properties: { action: { const: "start" } }, additionalProperties: false },
           { type: "object", required: ["action", "code"], properties: { action: { const: "confirm" }, code: { type: "string" } }, additionalProperties: false },
         ],
