@@ -2,6 +2,7 @@ import { z } from "zod";
 import { withApi, readJson, assertSameOrigin } from "@/lib/http";
 import { cancelOrder, confirmReceipt, getOrderForActor } from "@/lib/modules/orders";
 import { requireActor } from "@/lib/auth/guards";
+import { sendQueuedMoney } from "@/lib/modules/escrow";
 
 export const GET = withApi<{ id: string }>(async ({ params, actor }) => {
   const resolved = requireActor(actor);
@@ -22,5 +23,7 @@ export const POST = withApi<{ id: string }>(async ({ req, params, actor }) => {
   } else {
     confirmReceipt(resolved, params.id);
   }
+  // A cancellation queues refunds and a confirmation queues payouts: send them now.
+  await sendQueuedMoney();
   return { body: { order: getOrderForActor(resolved, params.id) } };
 });

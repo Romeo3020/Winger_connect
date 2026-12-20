@@ -8,6 +8,7 @@ import { DELIVERY_TRANSITIONS } from "@/lib/modules/delivery";
 import { formatMoney } from "@/lib/money";
 import { SellerOrderActions } from "@/components/seller/SellerOrderActions";
 import { Badge, StatusPill, formatDateTime } from "@/components/ui";
+import { holdSummary } from "@/components/orders/holdText";
 
 export const metadata: Metadata = { title: "Seller order" };
 
@@ -30,6 +31,8 @@ export default async function SellerOrderPage({ params }: { params: Promise<{ id
 
   if (!order || order.sellerOrders.length === 0) redirect("/seller/orders");
   const sellerOrder = order.sellerOrders[0]!;
+  const hold = sellerOrder.hold;
+  const summary = hold ? holdSummary(hold, "seller") : null;
   const transitions = sellerOrder.delivery
     ? DELIVERY_TRANSITIONS[sellerOrder.delivery.status as keyof typeof DELIVERY_TRANSITIONS] ?? []
     : [];
@@ -89,7 +92,8 @@ export default async function SellerOrderPage({ params }: { params: Promise<{ id
             </div>
             <p className="note" style={{ margin: 0 }}>
               Platform commission for this order is recorded on the platform side and shown
-              in your reports. Payout timing is an open decision.
+              in your reports. You are paid to your approved mobile money number once the
+              buyer&apos;s checking time ends.
             </p>
           </div>
 
@@ -167,8 +171,32 @@ export default async function SellerOrderPage({ params }: { params: Promise<{ id
                   : null
               }
               deliveryTransitions={[...transitions]}
+              handoverRequired={sellerOrder.handoverRequired}
             />
           </div>
+
+          {hold && summary ? (
+            <div className="card stack">
+              <div className="row-between">
+                <h3 style={{ fontSize: "1.1rem" }}>Payment</h3>
+                <Badge tone={summary.tone}>{hold.status.toLowerCase()}</Badge>
+              </div>
+              <strong className="small">{summary.title}</strong>
+              <p className="note" style={{ margin: 0 }}>
+                {summary.detail}
+              </p>
+              {hold.dispute ? (
+                <p className="note" style={{ margin: 0 }}>
+                  Buyer&apos;s report: {hold.dispute.description}
+                </p>
+              ) : null}
+              {hold.status === "RELEASED" && hold.payoutStatus === "AWAITING_ACCOUNT" ? (
+                <Link className="btn btn-outline btn-sm" href="/seller/payouts">
+                  Add your payout number
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="card stack">
             <h3 style={{ fontSize: "1.1rem" }}>Customer</h3>

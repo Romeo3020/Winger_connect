@@ -95,8 +95,12 @@ Limits are database-backed and return `429` with `RATE_LIMITED`.
   image and available stock.
 - Certificate decisions need moderator permission; admin decisions additionally require enrolled
   TOTP.
-- Manual payment reconciliation is admin-only, requires a note of ≥ 15 characters, and writes an
-  audit entry.
+- Manual payment reconciliation is admin-only, requires a note of ≥ 15 characters, writes an
+  audit entry, and is refused unless `MANUAL_RECONCILIATION_ENABLED=true` outside production.
+- Admin handover confirmation (`POST /admin/seller-orders/{id}/handover`) and any delivery or
+  seller-order override past a pending handover need enrolled TOTP and a written reason.
+- A buyer confirming before handover must send `early: true`; the UI asks twice first.
+- Only the seller, an admin, or the courier assigned on the delivery may enter a handover code.
 
 ## Local integration example
 

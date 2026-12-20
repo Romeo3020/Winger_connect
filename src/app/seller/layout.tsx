@@ -22,6 +22,7 @@ export default async function SellerLayout({ children }: { children: React.React
           items: [
             { href: "/seller", label: "Dashboard", icon: <ChartIcon width={15} height={15} /> },
             { href: "/seller/orders", label: "Orders", icon: <ClipboardIcon width={15} height={15} /> },
+            { href: "/seller/payouts", label: "Payouts", icon: <ShieldIcon width={15} height={15} /> },
           ],
         },
         {
