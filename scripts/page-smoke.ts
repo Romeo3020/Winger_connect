@@ -128,6 +128,7 @@ async function main() {
     { session: "anon", path: "/sw.js", marker: "OFFLINE_URL" },
     { session: "anon", path: "/offline.html", marker: "You are offline" },
     { session: "anon", path: "/", marker: 'class="tab-bar"' },
+    { session: "anon", path: "/", marker: "Planned for Version 02, not available yet" },
     { session: "anon", path: "/products/amn-tz-210-demo", marker: "Certificate status" },
     { session: "customer", path: "/account/orders", marker: 'aria-current="page"' },
     { session: "seller", path: "/seller/orders", marker: 'aria-current="page"' },

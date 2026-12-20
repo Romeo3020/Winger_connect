@@ -204,7 +204,7 @@ export default async function LandingPage() {
                   How ordering works
                 </span>
                 <h2 style={{ marginTop: "0.5rem", maxWidth: "20ch" }}>
-                  Four steps from browsing to delivery
+                  Four steps from browsing to a safe delivery
                 </h2>
                 <p className="muted" style={{ maxWidth: "42ch" }}>
                   Prices are recalculated on the server at checkout. Stock is reserved
@@ -232,8 +232,8 @@ export default async function LandingPage() {
                     body: "Stock is reserved for 15 minutes while payment is completed.",
                   },
                   {
-                    title: "Fulfilment, tracked honestly",
-                    body: "Sellers accept, pack and hand over. Delivery updates are labelled manual until a courier integration is approved.",
+                    title: "Your money waits for you",
+                    body: "The Winger is paid only after you give your handover code and the checking time ends, or you tap It's right. Report a problem and the money stays put until an admin decides.",
                   },
                 ].map((step, index) => (
                   <div key={step.title} className="row" style={{ alignItems: "flex-start", gap: "0.9rem" }}>
@@ -312,6 +312,63 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      <section className="section" style={{ paddingTop: 0 }} aria-labelledby="coming-next">
+        <div className="container">
+          <div>
+            <div>
+              <span className="eyebrow">Coming next</span>
+              <h2 id="coming-next" style={{ marginTop: "0.4rem", maxWidth: "24ch" }}>
+                Planned for Version 02, not available yet
+              </h2>
+            </div>
+          </div>
+          <p className="muted" style={{ maxWidth: "62ch" }}>
+            These parts of the Winger Connect plan need signed partners or legal review before
+            they can go live. Nothing here can be used or paid for today.
+          </p>
+          <div className="grid grid-3" style={{ marginTop: "1.2rem" }}>
+            {COMING_NEXT.map((item) => (
+              <div key={item.title} className="card stack" style={{ gap: "0.4rem" }}>
+                <div className="row-between">
+                  <strong>{item.title}</strong>
+                  <Badge tone="muted">planned</Badge>
+                </div>
+                <p className="note" style={{ margin: 0 }}>
+                  {item.body}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </>
   );
 }
+
+const COMING_NEXT = [
+  {
+    title: "Regional hubs and shared rides",
+    body: "Drop-off hubs in each region and a board where Wingers offer or ask for a ride to share transport costs.",
+  },
+  {
+    title: "Courier booking and tracking",
+    body: "Book a courier from an order and follow live tracking, once a courier partner signs on.",
+  },
+  {
+    title: "Bundles",
+    body: "Wingers group two to five products with a bundle discount, and buyers add the whole set in one tap.",
+  },
+  {
+    title: "Marketing tools",
+    body: "Ready-made posts, share links, referrals and a Product of the Day spot for approved Wingers.",
+  },
+  {
+    title: "Loyalty tiers",
+    body: "Badges and tiers for reliable Wingers and repeat buyers, earned from real order history.",
+  },
+  {
+    title: "Micro-loans through partners",
+    body: "Stock loans offered by a licensed lender. The lender decides, never Winger Connect.",
+  },
+];
