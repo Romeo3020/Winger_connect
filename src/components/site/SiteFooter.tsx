@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { runtimeFlags } from "@/lib/settings";
 import { BRAND_TAGLINE, BrandMark, Wordmark } from "@/components/site/Brand";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 
 export function SiteFooter() {
   const flags = runtimeFlags();
@@ -23,6 +24,7 @@ export function SiteFooter() {
             <p className="tiny" style={{ color: "rgba(247,242,231,0.45)" }}>
               Version 01 pilot build · Prices in TZS
             </p>
+            <InstallAppButton className="btn btn-light btn-sm" />
           </div>
           <div>
             <h4>Shop</h4>
