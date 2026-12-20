@@ -229,7 +229,7 @@ export function ProductForm({
               <img
                 src={image.url}
                 alt=""
-                style={{ width: 76, height: 76, objectFit: "cover", borderRadius: 8, border: "1px solid rgba(16,36,29,0.12)" }}
+                style={{ width: 76, height: 76, objectFit: "cover", borderRadius: 8, border: "1px solid rgba(11,31,69,0.12)" }}
               />
               <button
                 type="button"

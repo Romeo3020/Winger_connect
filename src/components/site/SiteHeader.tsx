@@ -3,6 +3,7 @@ import { getActor } from "@/lib/http";
 import { cartItemCount } from "@/lib/modules/cart";
 import { getSellerByUserId } from "@/lib/modules/sellers";
 import { BagIcon, SearchIcon } from "@/components/icons";
+import { BRAND_TAGLINE, BrandMark, Wordmark } from "@/components/site/Brand";
 
 export async function SiteHeader() {
   const actor = await getActor();
@@ -19,12 +20,10 @@ export async function SiteHeader() {
     <header className="site-header">
       <div className="container header-inner">
         <Link href="/" className="brand" aria-label="Winger Connect home">
-          <span className="brand-mark" aria-hidden>
-            W
-          </span>
+          <BrandMark />
           <span>
-            Winger Connect
-            <small>Tanzanian makers</small>
+            <Wordmark />
+            <small>{BRAND_TAGLINE}</small>
           </span>
         </Link>
 

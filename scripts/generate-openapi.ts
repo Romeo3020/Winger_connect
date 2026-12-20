@@ -130,6 +130,7 @@ const paths: Record<string, Record<string, Op>> = {
           },
           userId: { type: "string" },
           roles: { type: "array", items: { type: "string" } },
+          challenge: { type: "string", description: "Single-use, 5-minute proof of the password step; only with TOTP_REQUIRED" },
         },
       },
     },
@@ -141,7 +142,7 @@ const paths: Record<string, Record<string, Op>> = {
       summary: "Complete a TOTP login challenge, start enrolment, or confirm enrolment",
       request: {
         oneOf: [
-          { type: "object", required: ["action", "userId", "code"], properties: { action: { const: "login" }, userId: { type: "string" }, code: { type: "string" } } },
+          { type: "object", required: ["action", "userId", "code", "challenge"], properties: { action: { const: "login" }, userId: { type: "string" }, code: { type: "string" }, challenge: { type: "string" } } },
           { type: "object", required: ["action"], properties: { action: { const: "start" } }, additionalProperties: false },
           { type: "object", required: ["action", "code"], properties: { action: { const: "confirm" }, code: { type: "string" } }, additionalProperties: false },
         ],
@@ -475,13 +476,79 @@ const paths: Record<string, Record<string, Op>> = {
       response: { type: "object" },
     },
   },
+  "/api/v1/seller-orders/{id}/handover": {
+    post: {
+      tag: "Payment hold",
+      access: "Owning Winger / courier / admin",
+      summary: "Confirm handover with the buyer's 4-digit code; starts the buyer's checking time",
+      params: [{ name: "id", in: "path", required: true }],
+      request: { type: "object", properties: { code: { type: "string" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/seller-orders/{id}/buyer": {
+    post: {
+      tag: "Payment hold",
+      access: "Buyer",
+      summary: "Buyer confirms the items (release) or reports a problem (pauses the held money). Before a handover is recorded, confirm needs early: true",
+      params: [{ name: "id", in: "path", required: true }],
+      request: { type: "object", properties: { action: { type: "string", enum: ["confirm", "dispute"] }, early: { type: "boolean" }, reason: { type: "string" }, description: { type: "string" }, evidenceKeys: { type: "array" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/seller/payout-accounts": {
+    get: { tag: "Payment hold", access: "Winger", summary: "Held, released and paid money, payout numbers and payouts", response: { type: "object" } },
+    post: {
+      tag: "Payment hold",
+      access: "Approved Winger",
+      summary: "Add a mobile money payout number (needs admin approval, then a 48-hour wait)",
+      request: { type: "object", properties: { msisdn: { type: "string" }, accountName: { type: "string" }, network: { type: "string" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/admin/money": {
+    get: { tag: "Payment hold", access: "Admin / support", summary: "Held totals, open buyer reports, failed transfers and payout numbers to check", response: { type: "object" } },
+  },
+  "/api/v1/admin/disputes/{id}/decision": {
+    post: {
+      tag: "Payment hold",
+      access: "Admin with two-step sign-in",
+      summary: "Decide a buyer report: refund, release or split",
+      params: [{ name: "id", in: "path", required: true }],
+      request: { type: "object", properties: { outcome: { type: "string", enum: ["REFUND", "RELEASE", "SPLIT"] }, refundMinor: { type: "integer" }, note: { type: "string" } } },
+      response: { type: "object" },
+    },
+  },
+  "/api/v1/admin/payouts/{id}/retry": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Retry a failed payout with the same reference", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/refunds/{id}/retry": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Retry a failed refund with the same reference", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/refunds/{id}/manual": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Record a refund returned by hand", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { reference: { type: "string" }, note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/seller-orders/{id}/handover": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Record a handover the buyer's code could not confirm (for example a locked code); starts the checking window", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { reason: { type: "string", minLength: 10 } } }, response: { type: "object" } },
+  },
+  "/api/v1/admin/payout-accounts/{id}/decision": {
+    post: { tag: "Payment hold", access: "Admin with two-step sign-in", summary: "Approve or reject a payout number (not by the person who added it)", params: [{ name: "id", in: "path", required: true }], request: { type: "object", properties: { approve: { type: "boolean" }, note: { type: "string" } } }, response: { type: "object" } },
+  },
+  "/api/v1/internal/jobs/release-holds": {
+    post: {
+      tag: "Operations",
+      access: "x-jobs-secret header",
+      summary: "Refund orders not accepted in time, release held money after checking time, send queued payouts and refunds",
+      response: { type: "object" },
+    },
+  },
   "/api/v1/deliveries/{id}/status": {
     patch: {
       tag: "Delivery",
-      access: "Owning Winger / admin / courier role",
-      summary: "Record a manual delivery event",
+      access: "Owning Winger / admin / the courier assigned to the delivery",
+      summary: "Record a manual delivery event. Marking it delivered without the buyer's code needs an admin with two-step sign-in and a note",
       params: [{ name: "id", in: "path", required: true }],
-      request: { type: "object", properties: { status: { type: "string" }, note: { type: "string" }, courierName: { type: "string" }, trackingRef: { type: "string" } } },
+      request: { type: "object", properties: { status: { type: "string" }, note: { type: "string" }, courierName: { type: "string" }, trackingRef: { type: "string" }, courierUserId: { type: "string" } } },
       response: { type: "object" },
     },
   },
@@ -532,7 +599,7 @@ const paths: Record<string, Record<string, Op>> = {
     post: {
       tag: "Admin",
       access: "Admin with 2FA enrolled",
-      summary: "Audited manual payment reconciliation (bank transfer confirmation)",
+      summary: "Audited manual payment reconciliation (bank transfer confirmation) (test and demo databases only: refused unless MANUAL_RECONCILIATION_ENABLED is on, and always refused in production)",
       params: [{ name: "id", in: "path", required: true }],
       request: { type: "object", properties: { providerReference: { type: "string" }, note: { type: "string", minLength: 15 } } },
       response: { type: "object" },

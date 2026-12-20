@@ -1,17 +1,16 @@
 import Link from "next/link";
 import { ShieldIcon } from "@/components/icons";
+import { BRAND_TAGLINE, BrandMark, Wordmark } from "@/components/site/Brand";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth-shell">
       <aside className="auth-aside">
         <Link href="/" className="brand" style={{ color: "var(--parchment)" }}>
-          <span className="brand-mark" aria-hidden>
-            W
-          </span>
+          <BrandMark />
           <span>
-            Winger Connect
-            <small style={{ color: "rgba(247,242,231,0.55)" }}>Tanzanian makers</small>
+            <Wordmark />
+            <small style={{ color: "rgba(247,242,231,0.55)" }}>{BRAND_TAGLINE}</small>
           </span>
         </Link>
 

@@ -1,5 +1,6 @@
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { MobileTabBar } from "@/components/site/MobileTabBar";
 import { getConfig } from "@/lib/config";
 
 export default function StorefrontLayout({ children }: { children: React.ReactNode }) {
@@ -20,6 +21,7 @@ export default function StorefrontLayout({ children }: { children: React.ReactNo
       <SiteHeader />
       <main>{children}</main>
       <SiteFooter />
+      <MobileTabBar />
     </>
   );
 }

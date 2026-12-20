@@ -1,6 +1,6 @@
 import { addDays, addMinutes, getDb, newId, nowIso, type Db } from "@/lib/db";
 import { getConfig } from "@/lib/config";
-import { hashSecret, numericCode, safeEqual } from "@/lib/crypto";
+import { hashSecret, numericCode, randomToken, safeEqual } from "@/lib/crypto";
 import { errors } from "@/lib/errors";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { generateTotpSecret, verifyTotp } from "@/lib/auth/totp";
@@ -166,7 +166,12 @@ export interface LoginResult {
   userId: string;
   roles: Role[];
   totpEnrollmentRequired?: boolean;
+  /** Single-use proof that the password step passed; only with TOTP_REQUIRED. */
+  challenge?: string;
 }
+
+const CHALLENGE_PEPPER = () => `${getConfig().SESSION_SECRET}:login-challenge`;
+const CHALLENGE_MINUTES = 5;
 
 /**
  * Password step of login. A session is only issued when no second factor is
@@ -218,7 +223,11 @@ export function authenticate(
     };
   }
   if (row.totp_enabled_at) {
-    return { status: "TOTP_REQUIRED", userId, roles };
+    const challenge = randomToken(32);
+    db.prepare(
+      "INSERT INTO login_challenges (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    ).run(hashSecret(challenge, CHALLENGE_PEPPER()), userId, nowIso(), addMinutes(CHALLENGE_MINUTES));
+    return { status: "TOTP_REQUIRED", userId, roles, challenge };
   }
   if (!row.phone_verified_at && roles.includes("WINGER")) {
     return { status: "PHONE_VERIFICATION_REQUIRED", userId, roles };
@@ -247,17 +256,27 @@ function normalizePhoneSafe(value: string): string {
 }
 
 export function completeTotpLogin(
-  input: { userId: string; code: string; ip?: string | null },
+  input: { userId: string; code: string; challenge: string; ip?: string | null },
   db: Db = getDb(),
 ): { token: string; expiresAt: string } {
   checkRateLimit(rateLimitKey("totp", input.userId), 10, 900, db);
+  const expired = errors.unauthenticated("Your sign-in has timed out. Enter your password again.");
+  const challengeHash = hashSecret(input.challenge, CHALLENGE_PEPPER());
+  const challenge = db
+    .prepare("SELECT user_id, expires_at, used_at FROM login_challenges WHERE token_hash = ?")
+    .get(challengeHash) as { user_id: string; expires_at: string; used_at: string | null } | undefined;
+  if (!challenge || challenge.user_id !== input.userId || challenge.used_at || challenge.expires_at <= nowIso()) {
+    throw expired;
+  }
   const row = db
-    .prepare("SELECT totp_secret, status FROM users WHERE id = ?")
-    .get(input.userId) as { totp_secret: string | null; status: string } | undefined;
-  if (!row || !row.totp_secret) throw errors.forbidden("Two-factor authentication is not set up.");
+    .prepare("SELECT totp_secret, totp_enabled_at, status FROM users WHERE id = ?")
+    .get(input.userId) as { totp_secret: string | null; totp_enabled_at: string | null; status: string } | undefined;
+  if (!row || !row.totp_secret || !row.totp_enabled_at) throw errors.forbidden("Two-factor authentication is not set up.");
+  if (row.status !== "ACTIVE") throw errors.forbidden("This account is suspended. Contact support.");
   if (!verifyTotp(row.totp_secret, input.code)) {
     throw errors.unauthenticated("That authentication code is not valid.");
   }
+  db.prepare("UPDATE login_challenges SET used_at = ? WHERE token_hash = ?").run(nowIso(), challengeHash);
   const session = createSession(input.userId, { ip: input.ip }, db);
   logAudit(
     { actorId: input.userId, action: "auth.login.2fa", entityType: "user", entityId: input.userId, ip: input.ip },
@@ -270,6 +289,12 @@ export function startTotpEnrollment(
   actor: Actor,
   db: Db = getDb(),
 ): { secret: string; otpauthUrl: string } {
+  // Starting again would wipe an enrolled second factor, so a stolen session
+  // could use it to switch two-factor sign-in off. Refuse once enrolled.
+  const current = db.prepare("SELECT totp_enabled_at FROM users WHERE id = ?").get(actor.id) as
+    | { totp_enabled_at: string | null }
+    | undefined;
+  if (current?.totp_enabled_at) throw errors.conflict("Two-factor authentication is already enabled.");
   const secret = generateTotpSecret();
   db.prepare("UPDATE users SET totp_secret = ?, totp_enabled_at = NULL, updated_at = ? WHERE id = ?").run(
     secret,

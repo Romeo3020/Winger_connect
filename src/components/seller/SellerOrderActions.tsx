@@ -10,18 +10,27 @@ export function SellerOrderActions({
   status,
   delivery,
   deliveryTransitions,
+  handoverRequired = false,
 }: {
   sellerOrderId: string;
   status: string;
   delivery: { id: string; status: string; method: string } | null;
   deliveryTransitions: string[];
+  handoverRequired?: boolean;
 }) {
   const router = useRouter();
   const { run, submitting, error } = useSubmit();
   const [note, setNote] = useState("");
-  const [deliveryStatus, setDeliveryStatus] = useState(deliveryTransitions[0] ?? "");
+  const [deliveryStatus, setDeliveryStatus] = useState(
+    (handoverRequired ? deliveryTransitions.filter((t) => t !== "DELIVERED") : deliveryTransitions)[0] ?? "",
+  );
   const [courierName, setCourierName] = useState("");
   const [trackingRef, setTrackingRef] = useState("");
+  const [code, setCode] = useState("");
+  const transitions = handoverRequired
+    ? deliveryTransitions.filter((transition) => transition !== "DELIVERED")
+    : deliveryTransitions;
+  const canHandOver = handoverRequired && ["ACCEPTED", "READY"].includes(status);
 
   async function updateSellerOrder(next: string) {
     await run(`/api/v1/seller-orders/${sellerOrderId}/status`, { body: { status: next, note: note || undefined } });
@@ -48,7 +57,7 @@ export function SellerOrderActions({
               Mark ready
             </button>
           ) : null}
-          {status === "READY" && delivery?.method === "PICKUP" ? (
+          {status === "READY" && delivery?.method === "PICKUP" && !handoverRequired ? (
             <button className="btn btn-primary btn-sm" disabled={submitting} onClick={() => updateSellerOrder("FULFILLED")}>
               Mark collected
             </button>
@@ -67,17 +76,53 @@ export function SellerOrderActions({
           />
         ) : null}
         <p className="note" style={{ margin: 0 }}>
-          Rejecting or cancelling marks the order for refund review; the platform does not
-          move money automatically.
+          The buyer&apos;s payment is held until they have the items. Rejecting or cancelling
+          returns the held money to the buyer.
         </p>
       </div>
+
+      {canHandOver ? (
+        <>
+          <div className="divider" />
+          <div className="stack" style={{ gap: "0.45rem" }}>
+            <label className="label" htmlFor={`handover-${sellerOrderId}`}>
+              Handover code
+            </label>
+            <input
+              id={`handover-${sellerOrderId}`}
+              className="input mono"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{4}"
+              maxLength={4}
+              placeholder="4-digit code from the buyer"
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+            />
+            <button
+              className="btn btn-primary btn-sm"
+              disabled={submitting || code.length !== 4}
+              onClick={async () => {
+                const result = await run(`/api/v1/seller-orders/${sellerOrderId}/handover`, { body: { code } });
+                if (result) setCode("");
+              }}
+            >
+              Confirm handover
+            </button>
+            <p className="note" style={{ margin: 0 }}>
+              Ask for the code only when the buyer has the items in their hands. The buyer then
+              has a short time to check them before you are paid.
+            </p>
+          </div>
+        </>
+      ) : null}
 
       {delivery && delivery.method === "DELIVERY" ? (
         <>
           <div className="divider" />
           <div className="stack" style={{ gap: "0.45rem" }}>
             <span className="label">Delivery status (recorded manually)</span>
-            {deliveryTransitions.length === 0 ? (
+            {transitions.length === 0 ? (
               <Badge tone="muted">No further delivery transitions</Badge>
             ) : (
               <>
@@ -87,7 +132,7 @@ export function SellerOrderActions({
                   onChange={(event) => setDeliveryStatus(event.target.value)}
                   aria-label="Next delivery status"
                 >
-                  {deliveryTransitions.map((transition) => (
+                  {transitions.map((transition) => (
                     <option key={transition} value={transition}>
                       {transition.replaceAll("_", " ").toLowerCase()}
                     </option>
@@ -139,7 +184,7 @@ export function SellerOrderActions({
                 </button>
                 <p className="note" style={{ margin: 0 }}>
                   These updates are labelled as manually entered, never as live courier
-                  events. Marking delivered fulfils the order.
+                  events.{handoverRequired ? " Delivery is completed with the buyer's handover code above." : ""}
                 </p>
               </>
             )}

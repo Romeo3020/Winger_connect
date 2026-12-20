@@ -262,7 +262,7 @@ export function SettingsEditor({
       {error ? <div className="alert alert-error">{error}</div> : null}
       {data ? <div className="alert alert-success">Setting updated.</div> : null}
       {settings.map((setting) => (
-        <div key={setting.key} className="row-between" style={{ gap: "0.8rem", paddingBottom: "0.6rem", borderBottom: "1px solid rgba(16,36,29,0.08)" }}>
+        <div key={setting.key} className="row-between" style={{ gap: "0.8rem", paddingBottom: "0.6rem", borderBottom: "1px solid rgba(11,31,69,0.08)" }}>
           <div>
             <span className="label" style={{ textTransform: "none", letterSpacing: 0, fontSize: "0.85rem" }}>
               {setting.key}

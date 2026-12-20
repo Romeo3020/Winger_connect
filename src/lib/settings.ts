@@ -18,6 +18,11 @@ export const SETTING_DEFAULTS = {
   "reviews.require_delivered_order": "true",
   "pricing.show_wholesale_cost": "false",
   "seller.allow_public_certificate_files": "false",
+  "hold.check_window_hours": "72",
+  "hold.certified_window_hours": "168",
+  "hold.seller_accept_hours": "24",
+  "hold.dispute_decision_days": "5",
+  "payout.number_wait_hours": "48",
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

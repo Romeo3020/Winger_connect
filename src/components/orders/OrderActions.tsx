@@ -127,8 +127,8 @@ export function OrderActions({
       {paymentStatus === "REFUND_PENDING" ? (
         <div className="alert alert-warn">
           <span>
-            A refund is recorded as pending. The platform has no automated refund
-            provider configured, so support must process it manually.
+            A refund is on its way back to the number you paid with. If it has not
+            arrived within two days, contact support with your order number.
           </span>
         </div>
       ) : null}

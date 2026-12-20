@@ -26,6 +26,7 @@ Copy `.env.example` to the platform's secret store. Required for production:
 | `JOBS_SECRET` | 32+ random characters; sent as `x-jobs-secret` by the scheduler. The development default is refused in production |
 | `CLIENT_IP_HEADER` | Header your proxy sets to the real client IP (e.g. `x-real-ip`, `cf-connecting-ip`). Empty = last `X-Forwarded-For` entry. Rate limits depend on this |
 | `PAYMENT_PROVIDER`, `PAYMENT_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_CHECKOUT_BASE_URL` | Only when D-03 is approved. Unset = checkout stays unconfigured and honest |
+| `MANUAL_RECONCILIATION_ENABLED` | Default `false`. Turns on admin manual payment reconciliation for testing only; it stays off in production whatever the value |
 | `NOTIFICATION_PROVIDER`, `NOTIFICATION_FROM_EMAIL` | Only when D-11 is approved |
 | `DEMO_DATA_ENABLED=false` | Must be false for real users. When unset it is off in production and on elsewhere |
 | `DEV_PAYMENT_SIMULATION=false` | The simulator is refused entirely in production |
@@ -50,6 +51,15 @@ npm start                 # serves on :3000 behind your proxy
 - Housekeeping: `POST /api/v1/internal/jobs/expire-reservations` with `x-jobs-secret`.
   Schedule **every minute**. It expires unpaid orders (releasing stock), expires certificates past
   `expires_at`, and purges old rate-limit rows.
+- Payment hold: `POST /api/v1/internal/jobs/release-holds` with `x-jobs-secret`. Schedule
+  **every five minutes**. It refunds orders a Winger did not accept within the acceptance time,
+  releases held money whose checking time has ended (never while a buyer report is open), and
+  sends queued payouts and refunds. Running it twice never pays twice: each transfer keeps one
+  provider reference derived from its row id.
+- Payouts and refunds need the payment provider's transfer API and its signed `payout.*` /
+  `refund.*` webhooks. Until a provider is configured they go to the admin "Held money" page as
+  failed transfers; in development with `DEV_PAYMENT_SIMULATION=true` they are marked as
+  simulated and no money moves.
 - Even if the job never runs, payment settlement refuses expired reservations and checkout
   opportunistically expires stale ones.
 
@@ -136,3 +146,28 @@ listing of the private bucket.
 - [ ] Restore drill completed; backups monitored.
 - [ ] Error logging and uptime monitoring attached to `/` and the job endpoint.
 - [ ] Privacy notice, retention and refund policy approved (D-08, D-10).
+
+## Installing on phones
+
+Winger Connect is an installable web app. On Android, Chrome offers "Install app"
+(or "Add to Home screen") once the site is served over HTTPS; the footer also shows an
+Install app button when the browser allows it. The app then opens full screen from its
+own home-screen icon.
+
+- The manifest is generated from `src/app/manifest.ts`; icons live in `public/icons`.
+- `public/sw.js` is the service worker. It is registered in production builds only,
+  never caches `/api/` responses or uploaded files, and shows `public/offline.html`
+  when a page cannot load or the network gives no answer within 10 seconds.
+- `public/offline.html` is a plain page with its styles inline, so it shows correctly
+  with no network even on the first visit. It may use only `/icons/icon-192.png`,
+  which the service worker caches at install.
+- Bump `VERSION` in `sw.js` whenever you change `sw.js`, `public/offline.html` or any
+  file in `public/icons`. Icons are not fingerprinted, so the new version is what makes
+  installed phones fetch the new copies.
+- `/sw.js` is served with `Cache-Control: no-cache, no-store, must-revalidate`
+  (see `next.config.ts`) so updates reach installed phones on the next visit.
+- The app opens in portrait (`orientation` in `src/app/manifest.ts`) because the
+  screens are designed for phones. Change it to `"any"` if tablets need to rotate.
+- If the app will not install, open the browser console on the phone: a failed
+  service worker registration is logged there.
+- iPhone users can add it from Safari's Share menu; Safari does not show an install prompt.

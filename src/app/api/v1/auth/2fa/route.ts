@@ -9,7 +9,12 @@ import { requireActor } from "@/lib/auth/guards";
 import { errors } from "@/lib/errors";
 
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("login"), userId: z.string().uuid(), code: z.string().min(6).max(6) }),
+  z.object({
+    action: z.literal("login"),
+    userId: z.string().uuid(),
+    code: z.string().min(6).max(6),
+    challenge: z.string().min(16).max(200),
+  }),
   z.object({ action: z.literal("start") }),
   z.object({ action: z.literal("confirm"), code: z.string().min(6).max(6) }),
 ]);
@@ -18,7 +23,7 @@ export const POST = withApi(async ({ req, actor, ip }) => {
   assertSameOrigin(req);
   const body = schema.parse(await readJson(req));
   if (body.action === "login") {
-    const session = completeTotpLogin({ userId: body.userId, code: body.code, ip });
+    const session = completeTotpLogin({ userId: body.userId, code: body.code, challenge: body.challenge, ip });
     await setSessionCookie(session.token, session.expiresAt);
     return { body: { status: "SESSION_CREATED" } };
   }

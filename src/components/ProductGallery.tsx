@@ -31,7 +31,7 @@ export function ProductGallery({
               aria-current={index === active}
               style={{
                 padding: 0,
-                border: index === active ? "2px solid var(--forest)" : "1px solid rgba(16,36,29,0.12)",
+                border: index === active ? "2px solid var(--forest)" : "1px solid rgba(11,31,69,0.12)",
                 borderRadius: "8px",
                 overflow: "hidden",
                 background: "none",

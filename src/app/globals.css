@@ -1,19 +1,21 @@
 /* Winger Connect design system
-   Editorial craft marketplace: parchment canvas, deep forest ink, terracotta.
+   Editorial craft marketplace: parchment canvas, deep navy ink, teal accents.
+   Brand colours: Navy Blue #0B2D6B (--forest) and Teal Green #00A88F (--clay, --gold);
+   the token names are kept from the first version of the design.
    Type: Fraunces (display) + Manrope (interface). */
 
 :root {
-  --ink: #10241d;
-  --ink-soft: #1c3a30;
-  --forest: #123a2e;
-  --forest-deep: #0b241c;
+  --ink: #0b1f45;
+  --ink-soft: #1b3566;
+  --forest: #0b2d6b;
+  --forest-deep: #071e4a;
   --parchment: #f7f2e7;
   --parchment-deep: #efe6d4;
   --sand: #e3d6bd;
-  --clay: #b85c38;
-  --clay-deep: #95442a;
-  --gold: #c9a227;
-  --gold-soft: #ecd9a0;
+  --clay: #00a88f;
+  --clay-deep: #00866f;
+  --gold: #00a88f;
+  --gold-soft: #bdebe2;
   --muted: #6d6a5f;
   --muted-soft: #8d897c;
   --white: #fffdf8;
@@ -27,10 +29,10 @@
   --radius-lg: 24px;
   --radius-pill: 999px;
 
-  --shadow-xs: 0 1px 2px rgba(16, 36, 29, 0.06);
-  --shadow-sm: 0 2px 10px rgba(16, 36, 29, 0.06), 0 1px 2px rgba(16, 36, 29, 0.04);
-  --shadow: 0 18px 40px -24px rgba(16, 36, 29, 0.35), 0 2px 8px rgba(16, 36, 29, 0.05);
-  --shadow-lg: 0 40px 80px -40px rgba(11, 36, 28, 0.45);
+  --shadow-xs: 0 1px 2px rgba(11, 31, 69, 0.06);
+  --shadow-sm: 0 2px 10px rgba(11, 31, 69, 0.06), 0 1px 2px rgba(11, 31, 69, 0.04);
+  --shadow: 0 18px 40px -24px rgba(11, 31, 69, 0.35), 0 2px 8px rgba(11, 31, 69, 0.05);
+  --shadow-lg: 0 40px 80px -40px rgba(7, 30, 74, 0.45);
 
   --container: 1200px;
   --gutter: clamp(1rem, 2.5vw, 2.5rem);
@@ -265,7 +267,7 @@ textarea {
   z-index: 40;
   background: rgba(247, 242, 231, 0.92);
   backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(16, 36, 29, 0.09);
+  border-bottom: 1px solid rgba(11, 31, 69, 0.09);
 }
 
 .header-inner {
@@ -289,12 +291,25 @@ textarea {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: radial-gradient(120% 120% at 20% 10%, #1d5744, var(--forest-deep));
+  background: radial-gradient(120% 120% at 20% 10%, #164a9e, var(--forest-deep));
   display: grid;
   place-items: center;
   color: var(--gold-soft);
   font-size: 0.95rem;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.brand-mark img {
+  display: block;
+  height: auto;
+}
+
+/* Wordmark: "Winger" keeps the surrounding text colour, "Connect" is brand teal. */
+.wordmark {
+  white-space: nowrap;
+}
+.wordmark-connect {
+  color: var(--clay);
 }
 
 .brand small {
@@ -317,7 +332,7 @@ textarea {
 
 .header-search input {
   width: 100%;
-  border: 1px solid rgba(16, 36, 29, 0.16);
+  border: 1px solid rgba(11, 31, 69, 0.16);
   background: var(--white);
   border-radius: var(--radius-pill);
   padding: 0.62rem 1rem 0.62rem 2.4rem;
@@ -349,7 +364,7 @@ textarea {
   transition: background 140ms ease, color 140ms ease;
 }
 .nav-link:hover {
-  background: rgba(18, 58, 46, 0.07);
+  background: rgba(11, 45, 107, 0.07);
 }
 .nav-link.is-active {
   background: var(--forest);
@@ -360,7 +375,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  border: 1px solid rgba(16, 36, 29, 0.16);
+  border: 1px solid rgba(11, 31, 69, 0.16);
   background: var(--white);
   padding: 0.42rem 0.7rem 0.42rem 0.85rem;
   border-radius: var(--radius-pill);
@@ -442,10 +457,10 @@ textarea {
 .btn-outline {
   --btn-bg: transparent;
   --btn-fg: var(--ink);
-  border-color: rgba(16, 36, 29, 0.22);
+  border-color: rgba(11, 31, 69, 0.22);
 }
 .btn-outline:hover {
-  background: rgba(18, 58, 46, 0.06);
+  background: rgba(11, 45, 107, 0.06);
   border-color: var(--forest);
 }
 
@@ -455,7 +470,7 @@ textarea {
   padding-inline: 0.6rem;
 }
 .btn-ghost:hover {
-  background: rgba(18, 58, 46, 0.07);
+  background: rgba(11, 45, 107, 0.07);
   box-shadow: none;
 }
 
@@ -504,7 +519,7 @@ textarea {
 .textarea {
   width: 100%;
   background: var(--white);
-  border: 1px solid rgba(16, 36, 29, 0.18);
+  border: 1px solid rgba(11, 31, 69, 0.18);
   border-radius: var(--radius-sm);
   padding: 0.65rem 0.8rem;
   font-size: 0.92rem;
@@ -519,7 +534,7 @@ textarea {
 .textarea:focus {
   outline: none;
   border-color: var(--forest);
-  box-shadow: 0 0 0 3px rgba(18, 58, 46, 0.12);
+  box-shadow: 0 0 0 3px rgba(11, 45, 107, 0.12);
 }
 .textarea {
   min-height: 130px;
@@ -562,7 +577,7 @@ textarea {
 
 .form-card {
   background: var(--white);
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
   border-radius: var(--radius);
   padding: clamp(1.25rem, 3vw, 2rem);
   box-shadow: var(--shadow-sm);
@@ -602,7 +617,7 @@ textarea {
 
 .card {
   background: var(--white);
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
   border-radius: var(--radius);
   padding: clamp(1.1rem, 2.2vw, 1.6rem);
   box-shadow: var(--shadow-xs);
@@ -615,13 +630,13 @@ textarea {
 
 .panel {
   background: var(--parchment-deep);
-  border: 1px solid rgba(16, 36, 29, 0.08);
+  border: 1px solid rgba(11, 31, 69, 0.08);
   border-radius: var(--radius);
   padding: clamp(1rem, 2vw, 1.5rem);
 }
 
 .surface-dark {
-  background: radial-gradient(120% 140% at 15% 0%, #1c4a3b, var(--forest-deep) 65%);
+  background: radial-gradient(120% 140% at 15% 0%, #134292, var(--forest-deep) 65%);
   color: var(--parchment);
   border-radius: var(--radius-lg);
   position: relative;
@@ -638,7 +653,7 @@ textarea {
 
 .divider {
   height: 1px;
-  background: rgba(16, 36, 29, 0.1);
+  background: rgba(11, 31, 69, 0.1);
   border: 0;
   margin: 0;
 }
@@ -655,16 +670,16 @@ textarea {
   text-transform: uppercase;
   padding: 0.25rem 0.5rem;
   border-radius: var(--radius-pill);
-  background: rgba(18, 58, 46, 0.08);
+  background: rgba(11, 45, 107, 0.08);
   color: var(--ink-soft);
   white-space: nowrap;
 }
 .badge-clay {
-  background: rgba(184, 92, 56, 0.12);
+  background: rgba(0, 168, 143, 0.12);
   color: var(--clay-deep);
 }
 .badge-gold {
-  background: rgba(201, 162, 39, 0.16);
+  background: rgba(0, 168, 143, 0.16);
   color: #7a5f0d;
 }
 .badge-success {
@@ -682,13 +697,13 @@ textarea {
 .badge-demo {
   background: repeating-linear-gradient(
     -45deg,
-    rgba(201, 162, 39, 0.24),
-    rgba(201, 162, 39, 0.24) 6px,
-    rgba(201, 162, 39, 0.1) 6px,
-    rgba(201, 162, 39, 0.1) 12px
+    rgba(0, 168, 143, 0.24),
+    rgba(0, 168, 143, 0.24) 6px,
+    rgba(0, 168, 143, 0.1) 6px,
+    rgba(0, 168, 143, 0.1) 12px
   );
   color: #6d530b;
-  border: 1px dashed rgba(122, 95, 13, 0.35);
+  border: 1px dashed rgba(0, 110, 94, 0.35);
 }
 
 .status-dot {
@@ -705,7 +720,7 @@ textarea {
   display: flex;
   flex-direction: column;
   background: var(--white);
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
   border-radius: var(--radius);
   overflow: hidden;
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
@@ -714,7 +729,7 @@ textarea {
 .product-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--shadow);
-  border-color: rgba(16, 36, 29, 0.2);
+  border-color: rgba(11, 31, 69, 0.2);
 }
 .product-media {
   position: relative;
@@ -797,7 +812,7 @@ textarea {
   width: 2.1rem;
   height: 2.1rem;
   border-radius: 999px;
-  border: 1px solid rgba(16, 36, 29, 0.16);
+  border: 1px solid rgba(11, 31, 69, 0.16);
   background: rgba(255, 253, 248, 0.92);
   display: inline-grid;
   place-items: center;
@@ -811,8 +826,8 @@ textarea {
 }
 .icon-btn.is-saved {
   color: var(--clay);
-  border-color: rgba(184, 92, 56, 0.4);
-  background: #fdf1ec;
+  border-color: rgba(0, 168, 143, 0.4);
+  background: #e6f7f3;
 }
 
 /* ---------- Hero ---------- */
@@ -820,7 +835,7 @@ textarea {
 .hero {
   position: relative;
   overflow: hidden;
-  background: radial-gradient(120% 130% at 8% 0%, #1b4b3b 0%, #0d2b22 55%, #0a211a 100%);
+  background: radial-gradient(120% 130% at 8% 0%, #164a9e 0%, #0b2d6b 55%, #071e4a 100%);
   color: var(--parchment);
 }
 .hero::after {
@@ -831,7 +846,7 @@ textarea {
   height: 60vw;
   max-width: 780px;
   max-height: 780px;
-  background: radial-gradient(circle at 50% 50%, rgba(201, 162, 39, 0.28), transparent 62%);
+  background: radial-gradient(circle at 50% 50%, rgba(0, 168, 143, 0.28), transparent 62%);
   pointer-events: none;
 }
 .hero::before {
@@ -936,7 +951,7 @@ textarea {
   left: 1rem;
   bottom: 1rem;
   right: 1rem;
-  background: rgba(10, 28, 22, 0.72);
+  background: rgba(6, 22, 52, 0.72);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(247, 242, 231, 0.18);
   border-radius: var(--radius-sm);
@@ -970,7 +985,7 @@ textarea {
   justify-content: flex-end;
   background: var(--forest);
   color: var(--parchment);
-  border: 1px solid rgba(16, 36, 29, 0.12);
+  border: 1px solid rgba(11, 31, 69, 0.12);
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 .category-tile:hover {
@@ -1028,7 +1043,7 @@ textarea {
   gap: 1.4rem;
 }
 .filter-group {
-  border-bottom: 1px solid rgba(16, 36, 29, 0.1);
+  border-bottom: 1px solid rgba(11, 31, 69, 0.1);
   padding-bottom: 1.1rem;
   display: flex;
   flex-direction: column;
@@ -1063,7 +1078,7 @@ textarea {
   gap: 1.5rem;
   flex-wrap: wrap;
   padding-bottom: 1.2rem;
-  border-bottom: 1px solid rgba(16, 36, 29, 0.1);
+  border-bottom: 1px solid rgba(11, 31, 69, 0.1);
   margin-bottom: 1.6rem;
 }
 
@@ -1085,7 +1100,7 @@ textarea {
   overflow: hidden;
   background: var(--parchment-deep);
   aspect-ratio: 1 / 1;
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
 }
 .gallery-main img {
   width: 100%;
@@ -1102,7 +1117,7 @@ textarea {
   border-radius: var(--radius-xs);
   aspect-ratio: 1 / 1;
   object-fit: cover;
-  border: 1px solid rgba(16, 36, 29, 0.12);
+  border: 1px solid rgba(11, 31, 69, 0.12);
   cursor: pointer;
 }
 .spec-list {
@@ -1115,7 +1130,7 @@ textarea {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  border-bottom: 1px dashed rgba(16, 36, 29, 0.12);
+  border-bottom: 1px dashed rgba(11, 31, 69, 0.12);
   padding-bottom: 0.5rem;
 }
 .spec-row span:first-child {
@@ -1134,7 +1149,7 @@ textarea {
   }
 }
 .trust-item {
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
   border-radius: var(--radius-sm);
   padding: 0.7rem 0.8rem;
   background: var(--white);
@@ -1156,7 +1171,7 @@ textarea {
   grid-template-columns: 76px minmax(0, 1fr) auto;
   gap: 1rem;
   padding: 1rem 0;
-  border-bottom: 1px solid rgba(16, 36, 29, 0.1);
+  border-bottom: 1px solid rgba(11, 31, 69, 0.1);
   align-items: start;
 }
 .cart-line:last-child {
@@ -1177,7 +1192,7 @@ textarea {
 .qty {
   display: inline-flex;
   align-items: center;
-  border: 1px solid rgba(16, 36, 29, 0.18);
+  border: 1px solid rgba(11, 31, 69, 0.18);
   border-radius: var(--radius-pill);
   overflow: hidden;
   background: var(--white);
@@ -1192,7 +1207,7 @@ textarea {
   font-size: 1rem;
 }
 .qty button:hover {
-  background: rgba(18, 58, 46, 0.08);
+  background: rgba(11, 45, 107, 0.08);
 }
 .qty span {
   min-width: 1.8rem;
@@ -1215,7 +1230,7 @@ textarea {
   font-size: 0.9rem;
 }
 .summary-total {
-  border-top: 1px solid rgba(16, 36, 29, 0.14);
+  border-top: 1px solid rgba(11, 31, 69, 0.14);
   padding-top: 0.8rem;
   font-size: 1.1rem;
   align-items: baseline;
@@ -1240,7 +1255,7 @@ textarea {
 .radio-card {
   display: flex;
   gap: 0.7rem;
-  border: 1px solid rgba(16, 36, 29, 0.16);
+  border: 1px solid rgba(11, 31, 69, 0.16);
   border-radius: var(--radius-sm);
   padding: 0.8rem 0.9rem;
   background: var(--white);
@@ -1257,7 +1272,7 @@ textarea {
 .radio-card.is-selected {
   border-color: var(--forest);
   background: #f2f7f3;
-  box-shadow: inset 0 0 0 1px rgba(18, 58, 46, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(11, 45, 107, 0.2);
 }
 .radio-card strong {
   display: block;
@@ -1289,7 +1304,7 @@ textarea {
   top: 18px;
   bottom: 0;
   width: 1px;
-  background: rgba(16, 36, 29, 0.16);
+  background: rgba(11, 31, 69, 0.16);
 }
 .timeline-item:last-child::before {
   display: none;
@@ -1298,7 +1313,7 @@ textarea {
   width: 21px;
   height: 21px;
   border-radius: 999px;
-  border: 1px solid rgba(16, 36, 29, 0.2);
+  border: 1px solid rgba(11, 31, 69, 0.2);
   background: var(--white);
   display: grid;
   place-items: center;
@@ -1314,7 +1329,7 @@ textarea {
 .timeline-item.is-current .timeline-dot {
   background: var(--gold);
   border-color: var(--gold);
-  color: #2b2205;
+  color: #03302a;
 }
 .timeline-body strong {
   font-size: 0.88rem;
@@ -1329,7 +1344,7 @@ textarea {
 
 .table-wrap {
   overflow-x: auto;
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
   border-radius: var(--radius);
   background: var(--white);
 }
@@ -1347,13 +1362,13 @@ table.data thead th {
   color: var(--muted);
   padding: 0.7rem 0.9rem;
   background: #f5f0e4;
-  border-bottom: 1px solid rgba(16, 36, 29, 0.1);
+  border-bottom: 1px solid rgba(11, 31, 69, 0.1);
   font-weight: 700;
   white-space: nowrap;
 }
 table.data tbody td {
   padding: 0.75rem 0.9rem;
-  border-bottom: 1px solid rgba(16, 36, 29, 0.07);
+  border-bottom: 1px solid rgba(11, 31, 69, 0.07);
   vertical-align: middle;
 }
 table.data tbody tr:last-child td {
@@ -1419,7 +1434,7 @@ table.data tbody tr:hover {
   color: var(--parchment);
 }
 .app-nav-link.is-active {
-  background: rgba(201, 162, 39, 0.16);
+  background: rgba(0, 168, 143, 0.16);
   color: var(--gold-soft);
   font-weight: 600;
 }
@@ -1454,7 +1469,7 @@ table.data tbody tr:hover {
 }
 .stat {
   background: var(--white);
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
   border-radius: var(--radius);
   padding: 1rem 1.1rem;
   display: flex;
@@ -1482,7 +1497,7 @@ table.data tbody tr:hover {
 .progress {
   height: 6px;
   border-radius: 999px;
-  background: rgba(16, 36, 29, 0.1);
+  background: rgba(11, 31, 69, 0.1);
   overflow: hidden;
 }
 .progress span {
@@ -1561,7 +1576,7 @@ table.data tbody tr:hover {
   }
 }
 .auth-aside {
-  background: radial-gradient(110% 120% at 10% 0%, #1d5040, var(--forest-deep) 70%);
+  background: radial-gradient(110% 120% at 10% 0%, #15449a, var(--forest-deep) 70%);
   color: var(--parchment);
   padding: clamp(2rem, 4vw, 3.5rem);
   display: flex;
@@ -1578,7 +1593,7 @@ table.data tbody tr:hover {
   right: -12rem;
   bottom: -14rem;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(201, 162, 39, 0.24), transparent 65%);
+  background: radial-gradient(circle, rgba(0, 168, 143, 0.24), transparent 65%);
 }
 .auth-main {
   padding: clamp(1.5rem, 4vw, 3.5rem);
@@ -1592,7 +1607,7 @@ table.data tbody tr:hover {
 .auth-tabs {
   display: inline-flex;
   gap: 0.25rem;
-  background: rgba(16, 36, 29, 0.07);
+  background: rgba(11, 31, 69, 0.07);
   padding: 0.25rem;
   border-radius: var(--radius-pill);
   margin-bottom: 1.5rem;
@@ -1612,7 +1627,7 @@ table.data tbody tr:hover {
 /* ---------- Misc ---------- */
 
 .empty-state {
-  border: 1px dashed rgba(16, 36, 29, 0.22);
+  border: 1px dashed rgba(11, 31, 69, 0.22);
   border-radius: var(--radius);
   padding: clamp(2rem, 5vw, 3rem);
   text-align: center;
@@ -1636,7 +1651,7 @@ table.data tbody tr:hover {
   place-items: center;
   padding-inline: 0.5rem;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(16, 36, 29, 0.16);
+  border: 1px solid rgba(11, 31, 69, 0.16);
   font-size: 0.84rem;
   background: var(--white);
 }
@@ -1676,7 +1691,7 @@ table.data tbody tr:hover {
   align-items: baseline;
 }
 .math-row.total {
-  border-top: 1px solid rgba(16, 36, 29, 0.14);
+  border-top: 1px solid rgba(11, 31, 69, 0.14);
   padding-top: 0.6rem;
   font-weight: 650;
 }
@@ -1696,10 +1711,10 @@ table.data tbody tr:hover {
 .kbd {
   font-family: var(--font-mono);
   font-size: 0.78em;
-  background: rgba(16, 36, 29, 0.07);
+  background: rgba(11, 31, 69, 0.07);
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
-  border: 1px solid rgba(16, 36, 29, 0.1);
+  border: 1px solid rgba(11, 31, 69, 0.1);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -1714,5 +1729,196 @@ table.data tbody tr:hover {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Installed app and phone layout ---------- */
+
+/* Keep content clear of the notch and gesture bar when installed (viewport-fit: cover). */
+.site-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  -webkit-tap-highlight-color: rgba(0, 168, 143, 0.18);
+}
+
+/* Bottom tab bar: phones only. */
+.tab-bar,
+.tab-bar-spacer {
+  display: none;
+}
+@media (max-width: 720px) {
+  .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background: rgba(247, 242, 231, 0.96);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(11, 31, 69, 0.12);
+    padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  }
+  .tab-bar-spacer {
+    display: block;
+    height: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+  .tab-bar-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    min-height: 48px;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--muted);
+    border-radius: var(--radius-sm);
+  }
+  .tab-bar-link.is-active {
+    color: var(--forest);
+  }
+  .tab-bar-link.is-active .tab-bar-icon {
+    background: rgba(11, 45, 107, 0.1);
+  }
+  .tab-bar-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 1.7rem;
+    border-radius: 999px;
+  }
+  .tab-bar-badge {
+    position: absolute;
+    top: -0.2rem;
+    right: 0.15rem;
+    min-width: 1.05rem;
+    height: 1.05rem;
+    padding-inline: 0.2rem;
+    border-radius: 999px;
+    background: var(--clay);
+    color: white;
+    font-size: 0.6rem;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+  /* The tab bar already has Bag; the header keeps brand and sign-in. */
+  .site-header .cart-link {
+    display: none;
+  }
+  .site-footer {
+    margin-top: 2.5rem;
+  }
+  /* Bigger touch targets for the main actions. */
+  .btn {
+    min-height: 44px;
+  }
+  .btn-sm {
+    min-height: 36px;
+  }
+}
+
+/* Product page: keep the trust checks as one swipeable row near the price on phones. */
+@media (max-width: 620px) {
+  .trust-strip {
+    display: flex;
+    gap: 0.6rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-top: 0.8rem;
+    padding-bottom: 0.25rem;
+    scrollbar-width: none;
+  }
+  .trust-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .trust-item {
+    flex: 0 0 72%;
+    scroll-snap-align: start;
+  }
+}
+
+/* Winger and admin workspaces: on phones the sidebar becomes a sticky top bar
+   with one row of scrolling tabs, so the work itself starts at the top of the screen. */
+.app-nav-badge {
+  margin-left: auto;
+}
+.app-sidebar-foot {
+  margin-top: auto;
+  padding-top: 1rem;
+}
+@media (max-width: 900px) {
+  .app-sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.75rem 0.5rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .app-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+  .app-brand {
+    flex: none;
+    border-bottom: 0;
+    margin: 0 0.25rem 0 0;
+    padding: 0.2rem 0.25rem 0.2rem 0;
+  }
+  .app-brand-text,
+  .app-nav-label {
+    display: none;
+  }
+  .app-nav-group {
+    display: contents;
+  }
+  .app-nav-link {
+    flex: none;
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.82rem;
+  }
+  .app-nav-badge {
+    margin-left: 0.15rem;
+  }
+  .app-sidebar-foot {
+    display: flex;
+    flex: none;
+    margin: 0;
+    padding: 0 0 0 0.25rem;
+    border-left: 1px solid rgba(247, 242, 231, 0.14);
+  }
+  .app-sidebar-foot .app-nav-link {
+    width: auto !important;
+  }
+  .app-main {
+    padding: 1.1rem 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .app-header {
+    margin-bottom: 1.1rem;
+  }
+}
+
+/* Offline fallback page. */
+/* When opened from the home screen, skip hover-only effects and the smooth scroll lag. */
+@media (display-mode: standalone) {
+  html {
+    scroll-behavior: auto;
+  }
+  body {
+    overscroll-behavior-y: none;
   }
 }
